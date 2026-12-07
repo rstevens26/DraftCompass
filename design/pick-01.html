@@ -55,7 +55,14 @@ td:nth-child(3) { font-variant-numeric: tabular-nums; }
 .lead { background: var(--mint); }
 .rank { color: var(--green); font-weight: 750; font-variant-numeric: tabular-nums; }
 .availability { display: inline-block; white-space: nowrap; padding: 3px 8px; border-radius: 5px; font-weight: 650; font-size: 12px; }
-.gone { background: #f7ede3; color: #77411d; }
+.evidence { display: inline-block; padding: 2px 6px; margin-right: 5px; border-radius: 4px; font-size: 11px; font-weight: 700; white-space: nowrap; vertical-align: 1px; }
+.fact { background: #e7efeb; color: #254d40; }
+.projection { background: #eceefa; color: #424d83; }
+.judgment { background: #f7ede3; color: #77411d; }
+.lookahead { margin-top: 16px; }
+.lookahead ul { list-style: none; padding: 0 20px; margin: 0; }
+.lookahead li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; border-top: 1px solid var(--line); padding: 8px 0; font-size: 13px; }
+.lookahead .note { padding: 9px 20px 13px; }
 .toss { background: #eceefa; color: #424d83; }
 .there { background: #eaf4e9; color: #285938; }
 .board-footer { padding: 13px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
@@ -67,6 +74,7 @@ td:nth-child(3) { font-variant-numeric: tabular-nums; }
 .detail { margin-top: 12px; display: grid; gap: 8px; }
 .detail > div { padding-top: 8px; border-top: 1px solid var(--line); }
 .detail dt { color: var(--ink); font-weight: 750; }
+.detail dd + dd { margin-top: 4px; }
 .detail dd { font-size: 13px; color: var(--subtle); }
 .confirm { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 15px; }
 .confirm small { color: var(--subtle); }
@@ -80,8 +88,13 @@ td:nth-child(3) { font-variant-numeric: tabular-nums; }
 .context h2 { font-size: 16px; }
 .context p { font-size: 13px; margin-top: 3px; }
 footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
-@media (max-width: 1020px) {
+@media (max-width: 1100px) {
   .header-inner, main { width: calc(100% - 36px); }
+  .grid { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 14px; }
+  .turn { padding: 15px 18px; margin-bottom: 14px; }
+  main { padding-top: 16px; }
+}
+@media (max-width: 800px) {
   .grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
@@ -123,21 +136,33 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
       <section class="panel" aria-labelledby="rankings">
         <header class="panel-title">
           <h2 id="rankings">Best available</h2>
-          <p class="muted">Ranked for your opening pick. Availability refers to pick 24.</p>
+          <p class="muted">Ranked for your opening pick.</p>
         </header>
         <div class="table-wrap">
           <table>
-            <thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">ADP</th><th scope="col">Why consider</th><th scope="col">At pick 24</th></tr></thead>
+            <thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col"><span class="evidence fact">Fact</span> ADP</th><th scope="col">Why consider</th></tr></thead>
             <tbody>
-              <tr class="lead"><td class="rank">1</td><td><span class="player">Jahmyr Gibbs</span>RB · DET</td><td>1.7</td><td>Rushing and receiving upside</td><td><span class="availability gone">Likely gone</span></td></tr>
-              <tr><td class="rank">2</td><td><span class="player">Bijan Robinson</span>RB · ATL</td><td>1.8</td><td>Carry volume as a roster anchor</td><td><span class="availability gone">Likely gone</span></td></tr>
-              <tr><td class="rank">3</td><td><span class="player">Puka Nacua</span>WR · LAR</td><td>3.1</td><td>Target volume in this scoring format</td><td><span class="availability gone">Likely gone</span></td></tr>
-              <tr><td class="rank">4</td><td><span class="player">Ja'Marr Chase</span>WR · CIN</td><td>3.9</td><td>Receiver upside with target bonuses</td><td><span class="availability gone">Likely gone</span></td></tr>
-              <tr><td class="rank">5</td><td><span class="player">Jaxon Smith-Njigba</span>WR · SEA</td><td>5.4</td><td>Reception and target scoring fit</td><td><span class="availability gone">Likely gone</span></td></tr>
+              <tr class="lead"><td class="rank">1</td><td><span class="player">Jahmyr Gibbs</span>RB · DET</td><td>1.7</td><td><span class="evidence judgment">Judgment</span>Prefer the two-way scoring profile</td></tr>
+              <tr><td class="rank">2</td><td><span class="player">Bijan Robinson</span>RB · ATL</td><td>1.8</td><td><span class="evidence projection">Projection</span>High carry volume for the rushing bonus</td></tr>
+              <tr><td class="rank">3</td><td><span class="player">Puka Nacua</span>WR · LAR</td><td>3.1</td><td><span class="evidence projection">Projection</span>High target volume for receiving bonuses</td></tr>
+              <tr><td class="rank">4</td><td><span class="player">Ja'Marr Chase</span>WR · CIN</td><td>3.9</td><td><span class="evidence projection">Projection</span>Strong touchdown and target upside</td></tr>
+              <tr><td class="rank">5</td><td><span class="player">Jaxon Smith-Njigba</span>WR · SEA</td><td>5.4</td><td><span class="evidence projection">Projection</span>Reception and target volume</td></tr>
             </tbody>
           </table>
         </div>
         <div class="board-footer"><button class="control" type="button" disabled>Other player…</button><small class="muted">ADP is average draft position.</small></div>
+      </section>
+      <section class="panel lookahead" aria-labelledby="lookahead">
+        <header class="panel-title">
+          <h2 id="lookahead">Who may be there at picks 24–25</h2>
+          <p class="muted"><span class="evidence projection">Projection</span>Illustrative watchlist for your back-to-back picks.</p>
+        </header>
+        <ul>
+          <li><span><strong>Trey McBride</strong> · TE · ARI</span><span><span class="evidence fact">Fact</span>ADP 28.7 · <span class="availability there">Likely there</span></span></li>
+          <li><span><strong>DeVonta Smith</strong> · WR · PHI</span><span><span class="evidence fact">Fact</span>ADP 29.3 · <span class="availability there">Likely there</span></span></li>
+          <li><span><strong>Kenneth Walker</strong> · RB · KC</span><span><span class="evidence fact">Fact</span>ADP 22.3 · <span class="availability toss">Toss-up</span></span></li>
+        </ul>
+        <p class="muted note"><small>Availability labels are illustrative. The archived ADP values are market averages.</small></p>
       </section>
       <section class="panel context" aria-label="Draft activity">
         <h2>Draft activity</h2>
@@ -150,13 +175,13 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
         <p class="eyebrow">Preferred pick</p>
         <h2 id="preferred-pick">Jahmyr Gibbs</h2>
         <p class="muted">Running back · Detroit · ADP 1.7</p>
-        <dl class="detail">
-          <div><dt>Scoring fit</dt><dd>RBs earn 0.25 points per carry and 0.5 per catch. An all-purpose back can benefit from both.</dd></div>
-          <div><dt>Workload and risk</dt><dd>Illustrative outlook: rushing and receiving work give Gibbs upside. A smaller carry share would reduce the value of the rushing bonus.</dd></div>
-          <div><dt>Roster impact</dt><dd>Fills your first RB spot. Nacua is the leading WR alternative for a target-driven start.</dd></div>
-          <div><dt>Cost of waiting</dt><dd>There are 22 picks before your next turn. The opening RB and WR tier is likely gone by pick 24. Use picks 24 and 25 to react to what falls.</dd></div>
-        </dl>
         <div class="confirm"><button class="control primary" type="button" disabled>Confirm Gibbs</button><small>Pick has not been submitted</small></div>
+        <dl class="detail">
+          <div><dt>Why Gibbs over Bijan?</dt><dd><span class="evidence fact">Fact</span>Gibbs 1.7 and Bijan 1.8 are 0.1 ADP apart.</dd><dd><span class="evidence judgment">Judgment</span>Give Gibbs the edge for receiving upside alongside rushing value. Prefer Bijan if you prioritize projected carry volume.</dd></div>
+          <div><dt>Scoring fit</dt><dd><span class="evidence fact">Fact</span>RBs earn 0.25 points per carry and 0.5 per catch.</dd></div>
+          <div><dt>Workload and risk</dt><dd><span class="evidence projection">Projection</span>Gibbs can score through both carries and catches. A smaller carry share would reduce the rushing bonus.</dd></div>
+          <div><dt>Roster impact and cost of waiting</dt><dd><span class="evidence judgment">Judgment</span>Start with an RB anchor and reassess WR and TE at 24–25.</dd><dd><span class="evidence projection">Projection</span>The opening RB and WR tier is likely gone by the turn.</dd></div>
+        </dl>
       </section>
 
       <section class="panel roster" aria-labelledby="roster">
