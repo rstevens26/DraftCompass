@@ -78,3 +78,14 @@ Minor, non-blocking:
 - Only Gibbs gets a versus-the-next-option comparison with an ADP **Fact**. For the other players the first reason is **Judgment** only. "Why Nacua over Chase?" (3.1 vs 3.9 ADP) would keep the pattern from R3.
 - The empty state is not announced. `aria-live` sits on the player name, which does not change when the recommendation hides. Adding `role="status"` to the empty-state message would fix this.
 - N2 (6 px margin at 901–1100 px), N3 (Tab order at 800 px and below), and N4 (no player row at 768×600) are unchanged and remain open.
+
+## Follow-up: comparison and empty-state verification at `2302678`
+
+- **Checked:** `design/pick-01.html` at `2302678` in Playwright Chromium at 1440×960, 1366×768, 960×600, 820×600, 768×600 (scale 1.25), 640×700 (scale 1.5), and 390×844, across 12 filter combinations (All, RB, WR, QB, Lions, Falcons, Rams, Bengals, Seahawks, Bears+TE, Lions+WR, back to All). The accessibility tree was read with Playwright `ariaSnapshot`. No console or page errors.
+- **Comparisons fixed.** Two or more matches give "Why X over Y?" with an ADP **Fact**: Gibbs over Bijan (0.1), Nacua over Chase (0.8). A single match gives "Why [full name]?" and names the reference as outside the filters, for example "Chase 3.9 and Smith-Njigba 5.4 are 1.5 ADP apart. Smith-Njigba is outside these filters." All five gaps are computed correctly.
+- **Empty state fixed.** `#no-sample-matches` is a persistent `role="status"` region that is empty when players match. In the no-match case the accessibility tree shows `status: No sample players match. Try a different team or position.` Screen-reader speech is not tested.
+- **Confirm stays on screen** whenever a player matches: y 557 at 1440 and 1366, y 594 at 960×600, y 401–423 at 820×600, y 322 at 768×600, y 392–461 at 640×700, and y 506 at 390×844.
+
+Minor: moving from one no-match combination straight to another (Bears+TE, then Lions+WR) leaves the status text unchanged, so it will not be announced again. This is acceptable for a mockup.
+
+Still open: N2, N3, N4, and whether the ranking method changes the preferred pick.
