@@ -66,3 +66,15 @@ New findings (none block the next iteration):
 - **N3. Tab order differs from visual order at 800 px and below.** The strip is visually first but follows the three selects in the DOM. That is harmless while Confirm is disabled, but it matters once Confirm is enabled.
 - **N4. At 768×600 no player row is visible** (the table header ends at the fold). This is acceptable if the strip carries the decision, which argues for adding a one-line reason to the strip.
 - Minor: "Wide receiver" is clipped to "Wide receive" in the Position select at 960 wide.
+
+## Follow-up: N1 verification at `1890050`
+
+- **Checked:** `design/pick-01.html` at `1890050` in Playwright Chromium at 1440×960, 1100×600, 960×600, 820×600, 768×600 (scale 1.25), and 640×700 (scale 1.5). Filters: All+All, All+WR, All+RB, Falcons, Bengals, Seahawks+WR, Lions+WR, Bears+TE, and back to All+All. Ranking method changed to VORP with WR selected. Console and page errors were captured: none.
+- **N1 fixed.** The highlighted row, preferred pick, context line, detail pane, and Confirm label move together to the first matching player: Nacua (All+WR), Robinson (Falcons), Chase (Bengals), Smith-Njigba (Seahawks+WR), and Gibbs (All+RB). Lions+WR and Bears+TE show the empty state with no preferred pick. All+All restores Gibbs. The WR scoring line (1 per catch, 0.25 per target) matches the league rules recorded in the first review. Changing the method leaves the pick unchanged, as intended while that question is open.
+- **Confirm stays on screen** for every combination: bottom edge y 594 at 960×600 and 1100×600, y 401–423 at 820×600, y 322 at 768×600, and y 392–461 at 640×700.
+
+Minor, non-blocking:
+
+- Only Gibbs gets a versus-the-next-option comparison with an ADP **Fact**. For the other players the first reason is **Judgment** only. "Why Nacua over Chase?" (3.1 vs 3.9 ADP) would keep the pattern from R3.
+- The empty state is not announced. `aria-live` sits on the player name, which does not change when the recommendation hides. Adding `role="status"` to the empty-state message would fix this.
+- N2 (6 px margin at 901–1100 px), N3 (Tab order at 800 px and below), and N4 (no player row at 768×600) are unchanged and remain open.
