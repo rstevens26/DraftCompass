@@ -29,17 +29,22 @@ small { font-size: 12px; }
 .header-meta { font-size: 13px; color: #d5e2da; }
 main { padding: 28px 0 23px; }
 .turn, .panel { background: var(--white); border: 1px solid var(--line); border-radius: 12px; }
-.turn { display: flex; justify-content: space-between; align-items: center; gap: 22px; padding: 21px 25px; margin-bottom: 20px; }
-.on-clock { display: flex; align-items: center; gap: 17px; }
-.pick-number { display: grid; place-content: center; text-align: center; width: 72px; height: 72px; border-radius: 9px; color: #fff; background: var(--green); font-size: 29px; line-height: 1.05; font-weight: 750; font-variant-numeric: tabular-nums; }
-.pick-number small { font-weight: 600; margin-bottom: 5px; letter-spacing: .06em; }
+.turn { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); align-items: center; padding: 14px 25px; margin-bottom: 20px; }
+.turn-side { padding: 4px 0; }
+.turn-side h2 { font-size: 16px; margin-top: 4px; }
+.turn-side .muted { font-size: 13px; }
+.turn-next { text-align: right; }
+.turn-current { text-align: center; border-inline: 1px solid var(--line); }
+.on-clock { display: flex; justify-content: center; align-items: center; gap: 13px; }
+.pick-number { display: grid; place-content: center; text-align: center; width: 58px; height: 58px; border-radius: 9px; color: #fff; background: var(--green); font-size: 26px; line-height: 1.05; font-weight: 750; font-variant-numeric: tabular-nums; }
+.pick-number small { font-weight: 600; margin-bottom: 4px; letter-spacing: .06em; }
 .eyebrow { font-size: 12px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; color: var(--green); }
 h1 { font-size: 32px; letter-spacing: -.95px; line-height: 1.2; }
 .muted { color: var(--subtle); }
-.turn-stats { display: flex; gap: 24px; align-items: center; }
-.turn-stats > div { padding-left: 23px; border-left: 1px solid var(--line); }
+.turn-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px 14px; margin-top: 7px; }
+.turn-stats > div { display: flex; align-items: baseline; gap: 5px; }
 dt { color: var(--subtle); font-size: 12px; }
-.turn-stats dd { font-size: 20px; font-weight: 730; white-space: nowrap; }
+.turn-stats dd { font-size: 13px; font-weight: 730; white-space: nowrap; }
 .grid { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .panel-title { padding: 19px 21px 14px; }
 .panel-title p { font-size: 13px; margin-top: 3px; }
@@ -101,7 +106,7 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
 @media (max-width: 1100px) {
   .header-inner, main { width: calc(100% - 36px); }
   .grid { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 14px; }
-  .turn { padding: 15px 18px; margin-bottom: 14px; }
+  .turn { padding: 12px 18px; margin-bottom: 14px; }
   main { padding-top: 16px; }
 }
 @media (max-width: 800px) {
@@ -109,10 +114,9 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
   .right { grid-template-rows: auto auto auto; }
 }
 @media (max-width: 640px) {
-  .turn, .board-footer { align-items: flex-start; flex-direction: column; }
-  .turn-stats { width: 100%; gap: 12px; justify-content: space-between; }
-  .turn-stats > div { padding-left: 7px; }
-  .turn-stats dd { font-size: 16px; }
+  .turn { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 10px; }
+  .turn-current { grid-column: 1 / -1; grid-row: 1; border-inline: 0; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+  .board-footer { align-items: flex-start; flex-direction: column; }
   .header-meta { text-align: right; font-size: 11px; }
   td:nth-child(4), th:nth-child(4) { min-width: 150px; }
 }
@@ -127,19 +131,30 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
 </header>
 <main>
   <section class="turn" aria-label="Current draft turn">
-    <div class="on-clock">
-      <div class="pick-number"><small>PICK</small>01</div>
-      <div>
-        <p class="eyebrow">On the clock</p>
-        <h1>Phins Up</h1>
-        <p class="muted">Round 1 · 12-team snake</p>
+    <section class="turn-side turn-previous" aria-label="Last pick">
+      <p class="eyebrow">Last pick</p>
+      <h2>No pick yet</h2>
+    </section>
+    <div class="turn-current">
+      <div class="on-clock">
+        <div class="pick-number"><small>PICK</small>01</div>
+        <div>
+          <p class="eyebrow">On the clock</p>
+          <h1>Phins Up</h1>
+          <p class="muted">Round 1 · 12-team snake</p>
+        </div>
       </div>
+      <dl class="turn-stats">
+        <div><dt>Your next picks</dt><dd>24, 25</dd></div>
+        <div><dt>Picks before your turn</dt><dd>22</dd></div>
+        <div><dt>Players drafted</dt><dd>0</dd></div>
+      </dl>
     </div>
-    <dl class="turn-stats">
-      <div><dt>Your next picks</dt><dd>24, 25</dd></div>
-      <div><dt>Picks before your turn</dt><dd>22</dd></div>
-      <div><dt>Players drafted</dt><dd>0</dd></div>
-    </dl>
+    <section class="turn-side turn-next" aria-label="On deck">
+      <p class="eyebrow">On deck</p>
+      <h2>Self Sealing Stem Bolts</h2>
+      <p class="muted">Pick 02</p>
+    </section>
   </section>
 
   <div class="grid">
