@@ -1,6 +1,6 @@
 # DraftCompass governance
 
-**Status: draft for Rob's approval.** Claude drafted this document as architect. Codex reviews it in the pull request, and Rob approves the merge. It takes effect when Rob approves and the pull request is merged.
+This document takes effect when Rob approves it and its pull request is merged. Claude drafted it as architect and Codex reviewed it. Its history is in Git.
 
 This document sets how Rob Stevens, Claude, and Codex work together on DraftCompass. It records the working agreement Rob set on December 8, 2026, and Codex's acceptance of the implementer role on the same day. Where this document and an older proposal differ, this document governs. It replaces the governance location proposed in [PROJECT_INITIALIZATION.md](PROJECT_INITIALIZATION.md#proposed-governance-and-documentation-standards), which suggested `docs/governance.md`. The standards in that section still apply where this document does not cover them.
 
@@ -52,14 +52,16 @@ Claude stays out of code unless Rob instructs otherwise (Rob, December 8, 2026).
 
 ## 3. The work loop
 
-Every change of substance follows these steps. Small fixes inside an approved scope follow steps 4 to 6 only.
+Every change of substance follows these steps.
+
+**Small fixes.** A fix may skip steps 1 to 3 only when an existing approval from Rob already covers it, such as a defect found in review of an approved plan. The pull request links that approval. A fix that changes approved behavior or acceptance criteria is not a small fix. It goes back to Rob before implementation.
 
 1. **Plan.** Claude writes the plan as an Issue or a document in a pull request. It names the goal, scope, acceptance criteria, the decisions it depends on, and its open questions.
 2. **Challenge.** Codex reviews the plan and posts its challenges in the same place. Claude answers each one by revising the plan or by recording the disagreement for Rob.
 3. **Approve.** Rob approves the plan, approves it with changes, or rejects it. The approval is recorded in the Issue or pull request.
 4. **Implement.** Codex builds on a branch and opens a pull request that links the Issue and the approval.
 5. **Review.** Claude reviews the pull request. Codex answers each finding by fixing it within scope, disputing it, or proposing a follow-up Issue. Findings that need a product decision go to Rob.
-6. **Merge.** Rob approves the merge. After Rob's approval, the pull request's author merges it. A pull request is not merged without that approval.
+6. **Merge.** Rob approves the merge of a specific pull request head commit, and the approval names that commit. After Rob's approval, the pull request's author merges it. If the pull request changes after Rob's approval, the author records the new head and gets Rob's approval again before merging. Approval to implement a fix is not approval to merge the finished pull request.
 
 **Handoff notes.** Each handoff between agents, whether a plan, a challenge, a review, or a response, identifies the files or commit reviewed, the checks run and their results, and any unresolved question.
 
@@ -87,7 +89,7 @@ Claude and Codex do not settle disagreements between themselves. Every disagreem
 
 | Needs Rob's approval | Either agent may do without asking |
 | --- | --- |
-| Any implementation, including prototype changes | Read the repository and its history |
+| Any implementation, including prototype changes. A small fix can rely on an existing approval (section 3) | Read the repository and its history |
 | Merging any pull request | Open, comment on, and label Issues |
 | Product behavior, scope, and acceptance criteria | Draft plans, reviews, and proposals on a branch or in a pull request |
 | Architecture, stack, and dependencies | Run tests, builds, and checks |
