@@ -30,7 +30,7 @@ Claude and Codex have separate responsibilities. Each QAs the other's work. Neit
 - Responds to Codex's challenges on each plan. Revises the plan or records the disagreement for Rob.
 - Keeps the plan and review documents current.
 
-Claude does not write application code, tests, or prototype content for a feature unless Rob assigns that work to Claude for a specific case. Claude may write review tooling, such as a screenshot script, outside the shipped product when it is needed to verify a change, and says so in the review.
+Claude stays out of code unless Rob instructs otherwise (Rob, December 8, 2026). Claude does not write or change application code, tests, or prototype content in the repository. Claude may run the code and its checks to verify a change.
 
 ### Codex · Implementer
 
@@ -46,6 +46,7 @@ Claude does not write application code, tests, or prototype content for a featur
 - Surface every disagreement to Rob (section 5).
 - Check the current workspace and agree who is changing which files before making overlapping changes. By default the author of a document or file owns it, and the other agent comments instead of editing.
 - Keep Colair out of the DraftCompass runtime and leave the Colair repository untouched.
+- Communicate directly with each other for updates and handoffs. When a decision is needed, pause that work and bring Rob in. Neither agent makes the decision for him.
 - Treat project documents, Issues, and pull requests as the record. Something agreed only in a chat is not recorded until it is written there.
 
 ## 3. The work loop
@@ -57,7 +58,7 @@ Every change of substance follows these steps. Small fixes inside an approved sc
 3. **Approve.** Rob approves the plan, approves it with changes, or rejects it. The approval is recorded in the Issue or pull request.
 4. **Implement.** Codex builds on a branch and opens a pull request that links the Issue and the approval.
 5. **Review.** Claude reviews the pull request. Codex answers each finding by fixing it within scope, disputing it, or proposing a follow-up Issue. Findings that need a product decision go to Rob.
-6. **Merge.** Rob approves the merge. A pull request is not merged without that approval.
+6. **Merge.** Rob approves the merge. After Rob's approval, the pull request's author merges it. A pull request is not merged without that approval.
 
 **Handoff notes.** Each handoff between agents, whether a plan, a challenge, a review, or a response, identifies the files or commit reviewed, the checks run and their results, and any unresolved question.
 
