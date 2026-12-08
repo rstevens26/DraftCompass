@@ -75,7 +75,10 @@ td:nth-child(3) { font-variant-numeric: tabular-nums; }
 .board-footer { padding: 13px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .control { display: inline-block; font: inherit; font-weight: 700; border: 1px solid #acbeb5; border-radius: 7px; background: #fff; color: var(--green); padding: 8px 13px; }
 .control.primary { background: var(--green); border-color: var(--green); color: #fff; }
-.right { display: grid; gap: 16px; }
+.right { display: grid; gap: 16px; grid-template-rows: minmax(var(--method-panel-height, 0px), auto) auto auto; }
+.method-guide { padding: 12px 20px; background: #f7faf8; }
+.method-guide h2 { font-size: 16px; }
+.method-guide p { margin-top: 4px; color: var(--subtle); font-size: 13px; }
 .recommendation { padding: 18px 21px; border-top: 4px solid #397d61; }
 .recommendation h2 { font-size: 27px; line-height: 1.12; margin: 4px 0; }
 .detail { margin-top: 12px; display: grid; gap: 8px; }
@@ -103,6 +106,7 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
 }
 @media (max-width: 800px) {
   .grid { grid-template-columns: minmax(0, 1fr); }
+  .right { grid-template-rows: auto auto auto; }
 }
 @media (max-width: 640px) {
   .turn, .board-footer { align-items: flex-start; flex-direction: column; }
@@ -208,7 +212,11 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
       </section>
     </div>
 
-    <aside class="right" aria-label="Recommendation and roster">
+    <aside class="right" aria-label="Ranking method, recommendation and roster">
+      <section class="panel method-guide" aria-labelledby="method-guide-title">
+        <h2 id="method-guide-title">How this ranking works</h2>
+        <p id="method-description" aria-live="polite">Average draft position shows where managers usually take a player. Use it to gauge who might still be available at your next pick.</p>
+      </section>
       <section class="panel recommendation" aria-labelledby="preferred-pick">
         <p class="eyebrow">Preferred pick</p>
         <h2 id="preferred-pick">Jahmyr Gibbs</h2>
@@ -233,5 +241,40 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
   </div>
   <footer>Static interface concept · Archived August 2026 ADP · Illustrative rankings and availability</footer>
 </main>
+<script>
+const rankingMethod = document.querySelector("#ranking-method");
+const methodDescription = document.querySelector("#method-description");
+const methodDescriptions = {
+  adp: methodDescription.textContent,
+  ecr: "Expert consensus combines rankings from several analysts. Compare it with ADP to spot players experts value more than the draft market does.",
+  points: "Projected fantasy points estimates how much each player could score under your league’s rules. Scoring bonuses can change the order.",
+  vorp: "Value over replacement compares a player’s projected points with a readily available player at the same position. It helps compare value across positions.",
+  vona: "Value over next available compares a player with the best alternative expected to remain at your next pick. It shows the cost of waiting.",
+  tiers: "Tier-based rankings group players of similar value. The last player in a strong tier may be worth taking before a deeper position.",
+  risk: "Risk-adjusted rankings weigh a player’s floor, ceiling, and uncertainty. The order can favor dependable production or upside.",
+  roster: "Roster-adjusted rankings weigh players against your open lineup spots and team strategy. The order can shift after each pick.",
+  simulation: "Simulation-based rankings play out many possible drafts to compare the rosters you could build after each choice.",
+  auction: "Auction values estimate how much of your budget a player is worth. Values can shift as teams spend and the player pool shrinks."
+};
+
+function updateMethodDescription() {
+  methodDescription.textContent = methodDescriptions[rankingMethod.value];
+}
+
+rankingMethod.addEventListener("change", updateMethodDescription);
+updateMethodDescription();
+
+const sidebar = document.querySelector(".right");
+const firstPick = document.querySelector("tbody tr");
+const updateSidebarAlignment = () => {
+  const offset = firstPick.getBoundingClientRect().top - sidebar.getBoundingClientRect().top;
+  const gap = parseFloat(getComputedStyle(sidebar).rowGap);
+  sidebar.style.setProperty("--method-panel-height", `${Math.max(0, offset - gap)}px`);
+};
+const alignmentObserver = new ResizeObserver(updateSidebarAlignment);
+alignmentObserver.observe(document.querySelector(".rankings-header"));
+alignmentObserver.observe(document.querySelector("thead"));
+updateSidebarAlignment();
+</script>
 </body>
 </html>
