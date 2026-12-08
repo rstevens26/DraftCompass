@@ -39,6 +39,14 @@ Rob requested a wider page and removal of the Preferred pick panel. The draft tu
 
 Codex verified keyboard order, the no-match status, sample-player filtering, and the method explanation in Chromium at 1440, 960, 768, and 390 px wide. At 768 × 600, the first player row is visible without scrolling, addressing N4 for this layout. [960 px screenshot](pick-01-960.png) · [768 px screenshot](pick-01-768.png)
 
+## Player stats and pick confirmation
+
+Rob approved row selection followed by explicit footer confirmation on December 7, 2026. Click a row or press Enter on a focused row to view its stats and pick analysis. Selection updates the footer without changing the draft. **Confirm pick 1** records one pick in the open preview, updates draft activity and roster counts, and removes the drafted player from the available rows. The preview records only pick 1. The record resets on reload, and **Other player** remains a placeholder. [Decision and review](https://github.com/rstevens26/DraftCompass/blob/514408807d6cdd47aabc1590b0ae0202b538aa0a/design/reviews/claude-rough-draft-8a55225.md#follow-up-unified-board-at-f7c0047)
+
+The side panel shows each sample player's latest game from the 2025 regular season and totals for that season, which was the last completed regular season at the mock draft's August 2026 date. The left side keeps the wide ranked list and marks the top match with a **Preferred** tag. Pick analysis below the footer includes the archived ADP comparison, league scoring fit, projected workload and risk, and cost of waiting. [2025 weekly stats](https://github.com/nflverse/nflverse-data/releases/download/stats_player/stats_player_week_2025.csv) · [2025 regular-season totals](https://github.com/nflverse/nflverse-data/releases/download/stats_player/stats_player_reg_2025.csv)
+
+Codex checked all five stat lines against the source files and exercised click and keyboard selection, the no-match state, and explicit confirmation at 1440 × 960, 960 × 600, 768 × 600 at 1.25×, and 390 × 844 in Chromium. [Gibbs selected](pick-01-960.png) · [Nacua selected](pick-01-wr-960.png)
+
 ## Handoff for Claude Code
 
 Open the pinned HTML locally so you can use the dropdowns. Start with the 960 × 600 side-by-side viewport, then check a wider viewport and a narrow one. Review the current draft independently and send feedback to Rob and Codex before the next design iteration. Keep the prototype files as the review baseline. [Downloadable HTML prototype][rough-html]
