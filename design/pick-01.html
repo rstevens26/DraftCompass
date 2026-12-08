@@ -44,11 +44,12 @@ dt { color: var(--subtle); font-size: 12px; }
 .panel-title { padding: 19px 21px 14px; }
 .panel-title p { font-size: 13px; margin-top: 3px; }
 .rankings-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px 16px; }
+.ranking-controls { display: grid; grid-template-columns: minmax(0, 245px) minmax(0, 130px); gap: 4px 10px; max-width: 100%; }
 .ranking-field { display: grid; gap: 4px; min-width: 0; max-width: 100%; }
 .ranking-field label { font-size: 12px; font-weight: 700; }
-.ranking-field select { width: min(245px, 100%); min-height: 36px; padding: 6px 9px; border: 1px solid #acbeb5; border-radius: 7px; background: var(--white); color: var(--ink); font: inherit; font-size: 13px; }
+.ranking-field select { width: 100%; min-width: 0; min-height: 36px; padding: 6px 9px; border: 1px solid #acbeb5; border-radius: 7px; background: var(--white); color: var(--ink); font: inherit; font-size: 13px; }
 .ranking-field select:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
-.ranking-field small { color: var(--subtle); }
+.ranking-controls small { grid-column: 1 / -1; color: var(--subtle); }
 .table-wrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; text-align: left; }
 th { font-size: 12px; color: var(--subtle); font-weight: 650; background: #f7f9f8; white-space: nowrap; }
@@ -145,20 +146,33 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
             <h2 id="rankings">Best available</h2>
             <p class="muted">Ranked for your opening pick.</p>
           </div>
-          <div class="ranking-field">
-            <label for="ranking-method">Ranking method</label>
-            <select id="ranking-method" aria-describedby="ranking-preview">
-              <option value="adp">Average draft position (ADP)</option>
-              <option value="ecr">Expert consensus (ECR)</option>
-              <option value="points">Projected fantasy points</option>
-              <option value="vorp">Value over replacement (VORP)</option>
-              <option value="vona">Value over next available (VONA)</option>
-              <option value="tiers">Tier-based rankings</option>
-              <option value="risk">Risk-adjusted rankings</option>
-              <option value="roster">Roster-adjusted rankings</option>
-              <option value="simulation">Simulation-based rankings</option>
-              <option value="auction">Auction values</option>
-            </select>
+          <div class="ranking-controls">
+            <div class="ranking-field">
+              <label for="ranking-method">Ranking method</label>
+              <select id="ranking-method" aria-describedby="ranking-preview">
+                <option value="adp">Average draft position (ADP)</option>
+                <option value="ecr">Expert consensus (ECR)</option>
+                <option value="points">Projected fantasy points</option>
+                <option value="vorp">Value over replacement (VORP)</option>
+                <option value="vona">Value over next available (VONA)</option>
+                <option value="tiers">Tier-based rankings</option>
+                <option value="risk">Risk-adjusted rankings</option>
+                <option value="roster">Roster-adjusted rankings</option>
+                <option value="simulation">Simulation-based rankings</option>
+                <option value="auction">Auction values</option>
+              </select>
+            </div>
+            <div class="ranking-field">
+              <label for="ranking-position">Position</label>
+              <select id="ranking-position" aria-describedby="ranking-preview">
+                <option value="all">All positions</option>
+                <option value="qb">Quarterback</option>
+                <option value="rb">Running back</option>
+                <option value="wr">Wide receiver</option>
+                <option value="te">Tight end</option>
+                <option value="dst">Defense / ST</option>
+              </select>
+            </div>
             <small id="ranking-preview">Preview only · fixed sample rankings</small>
           </div>
         </header>
