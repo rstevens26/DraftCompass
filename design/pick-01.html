@@ -66,7 +66,7 @@ td:nth-child(3) { font-variant-numeric: tabular-nums; }
 .player { display: block; font-size: 14px; font-weight: 730; white-space: nowrap; }
 .lead { background: var(--mint); }
 .rank { color: var(--green); font-weight: 750; font-variant-numeric: tabular-nums; }
-.filter-empty { padding: 14px 20px; color: var(--subtle); }
+.filter-empty:not(:empty) { padding: 14px 20px; color: var(--subtle); font-size: 13px; }
 .availability { display: inline-block; white-space: nowrap; padding: 3px 8px; border-radius: 5px; font-weight: 650; font-size: 12px; }
 .evidence { display: inline-block; padding: 2px 6px; margin-right: 5px; border-radius: 4px; font-size: 11px; font-weight: 700; white-space: nowrap; vertical-align: 1px; }
 .fact { background: #e7efeb; color: #254d40; }
@@ -258,9 +258,9 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
               <tr data-player="nacua" data-team="lar" data-position="wr"><td class="rank">3</td><td><span class="player">Puka Nacua</span>WR · LAR</td><td>3.1</td><td><span class="evidence projection">Projection</span>High target volume for receiving bonuses</td></tr>
               <tr data-player="chase" data-team="cin" data-position="wr"><td class="rank">4</td><td><span class="player">Ja'Marr Chase</span>WR · CIN</td><td>3.9</td><td><span class="evidence projection">Projection</span>Strong touchdown and target upside</td></tr>
               <tr data-player="smith-njigba" data-team="sea" data-position="wr"><td class="rank">5</td><td><span class="player">Jaxon Smith-Njigba</span>WR · SEA</td><td>5.4</td><td><span class="evidence projection">Projection</span>Reception and target volume</td></tr>
-              <tr id="no-sample-matches" hidden><td class="filter-empty" colspan="4">No sample players match. Try a different team or position.</td></tr>
             </tbody>
           </table>
+          <p id="no-sample-matches" class="filter-empty" role="status"></p>
         </div>
         <div class="board-footer"><button class="control" type="button" disabled>Other player…</button><small class="muted">ADP is average draft position.</small></div>
       </section>
@@ -337,7 +337,7 @@ const teamFilter = document.querySelector("#ranking-team");
 const positionFilter = document.querySelector("#ranking-position");
 const samplePlayers = [...document.querySelectorAll("tbody tr[data-team]")];
 const recommendation = document.querySelector(".recommendation");
-const emptyRow = document.querySelector("#no-sample-matches");
+const filterStatus = document.querySelector("#no-sample-matches");
 
 const pickName = document.querySelector("#preferred-pick");
 const pickContext = document.querySelector("#pick-context");
@@ -349,51 +349,57 @@ const positionDetails = {
 };
 const playerDetails = {
   gibbs: {
-    team: "Detroit", confirm: "Gibbs", reason: "Why Gibbs over Bijan?",
-    fact: "Gibbs 1.7 and Bijan 1.8 are 0.1 ADP apart.",
+    team: "Detroit", confirm: "Gibbs", reference: "robinson",
     judgment: "Give Gibbs the edge for receiving upside alongside rushing value. Prefer Bijan if you prioritize projected carry volume.",
     workload: "Gibbs can score through both carries and catches. A smaller carry share would reduce the rushing bonus.",
     nextTurn: "Start with an RB anchor and reassess WR and TE at 24–25."
   },
   robinson: {
-    team: "Atlanta", confirm: "Robinson", reason: "Why Bijan Robinson?",
+    team: "Atlanta", confirm: "Robinson", shortName: "Bijan", reference: "gibbs",
     judgment: "Prioritize projected carry volume to take advantage of the league’s per-carry bonus.",
     workload: "A large share of Atlanta’s carries would support his scoring floor. Fewer touches than projected would erode that edge.",
     nextTurn: "Start with an RB anchor and reassess receivers and tight ends at 24–25."
   },
   nacua: {
-    team: "Los Angeles Rams", confirm: "Nacua", reason: "Why Puka Nacua?",
+    team: "Los Angeles Rams", confirm: "Nacua", reference: "chase",
     judgment: "Favor the top-ranked sample WR for his projected target volume and fit with the target bonus.",
     workload: "A large target share would create points on targets and catches. A drop in targets would reduce both sources.",
     nextTurn: "Start with a WR anchor. If you need an RB at 24–25, the watchlist treats Kenneth Walker as a toss-up."
   },
   chase: {
-    team: "Cincinnati", confirm: "Chase", reason: "Why Ja’Marr Chase?",
+    team: "Cincinnati", confirm: "Chase", reference: "smith-njigba",
     judgment: "Favor a receiver with projected target volume and touchdown upside.",
     workload: "Targets can support weekly scoring, while touchdown swings add uncertainty to the ceiling.",
     nextTurn: "Start with a WR anchor and reassess RB depth and Trey McBride’s availability at 24–25."
   },
   "smith-njigba": {
-    team: "Seattle", confirm: "Smith-Njigba", reason: "Why Jaxon Smith-Njigba?",
+    team: "Seattle", confirm: "Smith-Njigba", reference: "chase",
     judgment: "Favor reception volume as a way to score through both catches and targets.",
     workload: "Consistent targets would support his outlook. A smaller share of Seattle’s passes would reduce those opportunities.",
     nextTurn: "Start at WR and compare the remaining RB and TE options at 24–25."
   }
 };
 
-function renderRecommendation(row) {
+function renderRecommendation(row, nextMatch) {
   const player = playerDetails[row.dataset.player];
   const position = positionDetails[row.dataset.position];
-  pickName.textContent = row.querySelector(".player").textContent;
-  pickContext.textContent = `${position.name} · ${player.team} · ADP ${row.cells[2].textContent}`;
+  const name = row.querySelector(".player").textContent;
+  const adp = row.cells[2].textContent;
+  pickName.textContent = name;
+  pickContext.textContent = `${position.name} · ${player.team} · ADP ${adp}`;
   confirmPick.textContent = `Confirm ${player.confirm}`;
 
-  const reasons = [["Judgment", player.judgment]];
-  if (player.fact) {
-    reasons.unshift(["Fact", player.fact]);
-  }
+  const comparisonRow = nextMatch ?? samplePlayers.find((sample) => sample.dataset.player === player.reference);
+  const comparison = playerDetails[comparisonRow.dataset.player];
+  const shortName = player.shortName ?? player.confirm;
+  const comparisonName = comparison.shortName ?? comparison.confirm;
+  const comparisonAdp = comparisonRow.cells[2].textContent;
+  const gap = Math.abs(Number(adp) - Number(comparisonAdp)).toFixed(1);
+  const heading = nextMatch ? `Why ${shortName} over ${comparisonName}?` : `Why ${name}?`;
+  const referenceNote = nextMatch ? "" : ` ${comparisonName} is outside these filters.`;
+  const marketComparison = `${shortName} ${adp} and ${comparisonName} ${comparisonAdp} are ${gap} ADP apart.${referenceNote}`;
   const sections = [
-    [player.reason, reasons],
+    [heading, [["Fact", marketComparison], ["Judgment", player.judgment]]],
     ["Scoring fit", [["Fact", position.scoring]]],
     ["Workload and risk", [["Projection", player.workload]]],
     ["Roster impact and cost of waiting", [
@@ -425,14 +431,14 @@ function filterSamplePlayers() {
     const matchesPosition = positionFilter.value === "all" || row.dataset.position === positionFilter.value;
     row.hidden = !(matchesTeam && matchesPosition);
   }
-  const preferredPlayer = samplePlayers.find((row) => !row.hidden);
+  const [preferredPlayer, nextMatch] = samplePlayers.filter((row) => !row.hidden);
   for (const row of samplePlayers) {
     row.classList.toggle("lead", row === preferredPlayer);
   }
-  emptyRow.hidden = Boolean(preferredPlayer);
+  filterStatus.textContent = preferredPlayer ? "" : "No sample players match. Try a different team or position.";
   recommendation.hidden = !preferredPlayer;
   if (preferredPlayer) {
-    renderRecommendation(preferredPlayer);
+    renderRecommendation(preferredPlayer, nextMatch);
   }
 }
 
