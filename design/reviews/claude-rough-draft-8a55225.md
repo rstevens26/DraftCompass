@@ -89,3 +89,15 @@ Minor, non-blocking:
 Minor: moving from one no-match combination straight to another (Bears+TE, then Lions+WR) leaves the status text unchanged, so it will not be announced again. This is acceptable for a mockup.
 
 Still open: N2, N3, N4, and whether the ranking method changes the preferred pick.
+
+## Follow-up: unified board at `f7c0047`
+
+- **Checked:** `design/pick-01.html` at `f7c0047` in Playwright Chromium at 1440×960, 1366×768, 960×600, 820×600, 768×600 (scale 1.25), 640×700 (scale 1.5), and 390×844. Filters (All+WR, Falcons, Bears+TE, All+All), Tab order at 960×600, and the list of buttons on the page. No console or page errors. Compared the result against D3 and the Phase 3 criterion in `PROJECT_INITIALIZATION.md`.
+- **Works as described.** The highlight follows the first matching row (Nacua, Robinson, none with the status message, Gibbs). Tab order is team, position, method. The first player row is visible at 768×600 (bottom y 588), so N4 is met. N2 and N3 no longer apply. Two rows show at 960×600 and all five at 1366×768. The table still scrolls sideways at 390 px (97 px), which is low priority.
+
+Gaps against the brief:
+
+- **G1. No way to pick a listed player (blocking for the pick flow).** The only button on the page is the disabled **Other player…**. D3 requires "five eligible ranked players and an **Other** chooser … Require explicit confirmation", and Phase 3 requires that "viewing or comparing choices never records a pick". The layout now offers Other but no path to confirm any of the five ranked players. Suggested fix within the single layout: selecting a row (click or Enter) fills a confirm bar in the board footer beside Other, for example "Selected: Jahmyr Gibbs · Confirm pick 1", with "Nothing is recorded until you confirm". Rows need to be focusable for this.
+- **G2. The recommendation is shown by color alone.** The mint row has no text saying it is the preferred pick. A "Preferred" tag (or "Top match" under filters) would fix the meaning and the WCAG 1.4.1 issue.
+- **G3. The decision depth from R3, R4, and C4 is gone.** The Gibbs–Bijan ADP comparison, the scoring fit, workload risk, and cost-of-waiting lines left with the panel. Only the one-line "Why consider" remains. A selected-row detail (inline expansion, or in the confirm bar) could bring back the "Why X over Y?" fact and judgment lines without a side panel.
+- Minor: the watchlist rows no longer carry Fact/Projection tags. A footnote ("Illustrative availability · Archived market ADP") replaces them. That is acceptable if tags stay where the reasoning is.
