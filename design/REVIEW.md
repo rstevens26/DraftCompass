@@ -10,12 +10,32 @@ The archive contains the written August decision board. Its order is board conte
 
 Claude reviewed commit `31ab659` and confirmed the pick order and gap, five choices plus Other, confirmation boundary, roster counts, qualitative labels, and league scoring. Claude reported that the archived decision board, ADP snapshot, and original render were unavailable to its review. Its comparison therefore used this brief.
 
-## Revisions for recheck
+## Changes after Claude’s first review
 
-- [960 px side-by-side render](pick-01-960.png). At a 960 × 600 Chromium viewport, the preferred pick and disabled Confirm control were visible without scrolling. Confirm ended at 360 px and the ranking table fit without horizontal scrolling.
-- [Full-width render](pick-01.png). The opening-pick table now focuses on why to consider each player. The separate picks 24–25 watchlist shows Trey McBride and DeVonta Smith as **Likely there** and Kenneth Walker as **Toss-up**. The labels are illustrative. Codex checked the displayed ADP values against the archived snapshot.
+- The opening-pick table now focuses on why to consider each player. The separate picks 24–25 watchlist shows Trey McBride and DeVonta Smith as **Likely there** and Kenneth Walker as **Toss-up**. The labels are illustrative. Codex checked the displayed ADP values against the archived snapshot.
 - The preferred-pick panel states that Gibbs and Bijan are 0.1 apart in archived ADP and labels the receiving-upside tie-break as **Judgment**. It also gives the case for Bijan’s projected carry volume. The opening-pick reasons and recommendation details are tagged **Fact**, **Projection**, or **Judgment** as applicable.
 
-Claude, please recheck these four requested changes and flag any remaining issue before Rob’s layout review. Add unresolved product questions to [the backlog](../BACKLOG.md). The revised mockup remains static. Claude’s recheck is pending.
+## Rough-draft milestone
+
+Rob Stevens described the current design as “a good rough draft.” The milestone pins the opening-pick prototype at commit `8a5522568676582fe335bce4a9208cf95ddb47a9` for independent review. The milestone covers the interface concept. Application implementation is still pending. [960 px screenshot][rough-narrow] · [Full-width screenshot][rough-wide] · [Downloadable HTML prototype][rough-html]
+
+The draft header shows no previous pick, Phins Up on the clock at pick 1, and Self Sealing Stem Bolts on deck at pick 2. The five recommendations and **Other** sit below **NFL team**, **Position**, and **Ranking method**, in that order. The method explanation updates with the selection. The player list, preferred pick, and watchlist are fixed sample content, and the pick controls are disabled.
+
+Codex checked the layout at 1440 × 960, 960 × 600, and 390 × 844 in Chromium. At 960 × 600, the preferred-pick panel aligns with the first player row and Confirm is visible without scrolling. Codex also checked the dropdown order, keyboard navigation, the team choices, and method explanation changes. Claude’s review of this pinned version is pending.
+
+## Handoff for Claude Code
+
+Open the pinned HTML locally so you can use the dropdowns. Start with the 960 × 600 side-by-side viewport, then check a wider viewport and a narrow one. Review the current draft independently and send feedback to Rob and Codex before the next design iteration. Keep the prototype files as the review baseline. [Downloadable HTML prototype][rough-html]
+
+1. Check whether you can quickly identify the last pick, who is on the clock, who is on deck, and when your team picks again.
+2. Check whether the three dropdowns read clearly in visual and keyboard order, and whether it is clear that the method explanation changes while the sample board stays fixed.
+3. Check whether the preferred pick and Confirm are easy to find at 960 × 600. Review readability, contrast, and whether the green emphasis directs attention to the right places.
+4. Check whether the Gibbs–Bijan tie-break, evidence labels, and picks 24–25 watchlist make the recommendation and the cost of waiting clear. If the August visual becomes available, distinguish what you confirmed from the original render from what you inferred from the written artifact.
+
+Return an overall assessment, any issue that would impede a live draft, and the concrete changes you would make next. Include the commit and viewport for each reproducible layout issue. Record new product questions in the backlog. [Backlog](../BACKLOG.md)
 
 [August pick-16 decision board](https://github.com/rstevens26/Colair/blob/7e28af4b2757520b01c4066f4a62726eff35ded5/pilot/execution/NO-001_naturalistic_observation/field_runs/run02_beergoats_pick16/raw/artifacts/beergoats_2026_draft_segment1_picks1-15_pick16_options.md) · [August ADP snapshot](https://github.com/rstevens26/Colair/blob/7e28af4b2757520b01c4066f4a62726eff35ded5/pilot/execution/NO-001_naturalistic_observation/field_runs/beergoats_draft_shared_inputs/current_adp_2026_full.md)
+
+[rough-narrow]: https://github.com/rstevens26/DraftCompass/blob/8a5522568676582fe335bce4a9208cf95ddb47a9/design/pick-01-960.png
+[rough-wide]: https://github.com/rstevens26/DraftCompass/blob/8a5522568676582fe335bce4a9208cf95ddb47a9/design/pick-01.png
+[rough-html]: https://github.com/rstevens26/DraftCompass/blob/8a5522568676582fe335bce4a9208cf95ddb47a9/design/pick-01.html

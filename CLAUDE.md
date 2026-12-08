@@ -18,6 +18,6 @@ The open items are numeric survival percentages with point ADP alone, pick-numbe
 
 For later collaborations, use the shared project documents to record decisions and their approval status. When handing work back, identify the files or commit reviewed, the checks run and their results, and any unresolved question. Check the current workspace and coordinate which files each of us owns before making overlapping changes.
 
-## First interface mockup review
+## Current assignment · Review the rough-draft milestone
 
-Codex prepared the [static pick-1 mockup](design/pick-01.html). Please review it independently against the pinned August first-turn artifact and, if you have access, the original visual render. Use the [review brief](design/REVIEW.md) for the fixture, comparison points, and review handoff. Record any additional questions in the backlog. Focus your review on layout and information hierarchy. Return specific revisions and recheck the revised render before recording your sign-off.
+Rob called the current pick-1 mockup “a good rough draft.” Please independently review the pinned version at `8a55225` and return feedback before the next design iteration. The review brief lists the files, the checks Codex ran, and the questions for your review. Keep this pass to design feedback and add unresolved product questions to the backlog. [Milestone and review brief](design/REVIEW.md#rough-draft-milestone) · [Backlog](BACKLOG.md)
