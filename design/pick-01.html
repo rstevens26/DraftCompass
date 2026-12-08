@@ -66,6 +66,7 @@ td:nth-child(3) { font-variant-numeric: tabular-nums; }
 .player { display: block; font-size: 14px; font-weight: 730; white-space: nowrap; }
 .lead { background: var(--mint); }
 .rank { color: var(--green); font-weight: 750; font-variant-numeric: tabular-nums; }
+.filter-empty { padding: 14px 20px; color: var(--subtle); }
 .availability { display: inline-block; white-space: nowrap; padding: 3px 8px; border-radius: 5px; font-weight: 650; font-size: 12px; }
 .evidence { display: inline-block; padding: 2px 6px; margin-right: 5px; border-radius: 4px; font-size: 11px; font-weight: 700; white-space: nowrap; vertical-align: 1px; }
 .fact { background: #e7efeb; color: #254d40; }
@@ -109,9 +110,20 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
   .turn { padding: 12px 18px; margin-bottom: 14px; }
   main { padding-top: 16px; }
 }
+@media (min-width: 801px) and (max-width: 900px) {
+  .right { grid-template-rows: auto; }
+  .recommendation { order: -1; }
+}
 @media (max-width: 800px) {
   .grid { grid-template-columns: minmax(0, 1fr); }
-  .right { grid-template-rows: auto auto auto; }
+  .board-column, .right, .recommendation:not([hidden]) { display: contents; }
+  .pick-summary { order: -3; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; padding: 12px 18px; background: var(--white); border: 1px solid var(--line); border-top: 4px solid #397d61; border-radius: 12px; }
+  .pick-summary .confirm { margin-top: 0; }
+  .rankings { order: -2; }
+  .method-guide { order: -1; }
+  .recommendation .detail { margin: 0; padding: 12px 18px; background: var(--white); border: 1px solid var(--line); border-radius: 12px; }
+  .recommendation .detail > :first-child { border-top: 0; padding-top: 0; }
+  .lookahead, .context { margin-top: 0; }
 }
 @media (max-width: 640px) {
   .turn { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 10px; }
@@ -162,8 +174,8 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
   </section>
 
   <div class="grid">
-    <div>
-      <section class="panel" aria-labelledby="rankings">
+    <div class="board-column">
+      <section class="panel rankings" aria-labelledby="rankings">
         <header class="panel-title rankings-header">
           <div>
             <h2 id="rankings">Best available</h2>
@@ -234,18 +246,19 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
                 <option value="auction">Auction values</option>
               </select>
             </div>
-            <small id="ranking-preview">Preview only · fixed sample rankings</small>
+            <small id="ranking-preview">Filters apply to sample players · Ranking method is a preview</small>
           </div>
         </header>
         <div class="table-wrap">
           <table>
             <thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col"><span class="evidence fact">Fact</span> ADP</th><th scope="col">Why consider</th></tr></thead>
             <tbody>
-              <tr class="lead"><td class="rank">1</td><td><span class="player">Jahmyr Gibbs</span>RB · DET</td><td>1.7</td><td><span class="evidence judgment">Judgment</span>Prefer the two-way scoring profile</td></tr>
-              <tr><td class="rank">2</td><td><span class="player">Bijan Robinson</span>RB · ATL</td><td>1.8</td><td><span class="evidence projection">Projection</span>High carry volume for the rushing bonus</td></tr>
-              <tr><td class="rank">3</td><td><span class="player">Puka Nacua</span>WR · LAR</td><td>3.1</td><td><span class="evidence projection">Projection</span>High target volume for receiving bonuses</td></tr>
-              <tr><td class="rank">4</td><td><span class="player">Ja'Marr Chase</span>WR · CIN</td><td>3.9</td><td><span class="evidence projection">Projection</span>Strong touchdown and target upside</td></tr>
-              <tr><td class="rank">5</td><td><span class="player">Jaxon Smith-Njigba</span>WR · SEA</td><td>5.4</td><td><span class="evidence projection">Projection</span>Reception and target volume</td></tr>
+              <tr class="lead" data-team="det" data-position="rb"><td class="rank">1</td><td><span class="player">Jahmyr Gibbs</span>RB · DET</td><td>1.7</td><td><span class="evidence judgment">Judgment</span>Prefer the two-way scoring profile</td></tr>
+              <tr data-team="atl" data-position="rb"><td class="rank">2</td><td><span class="player">Bijan Robinson</span>RB · ATL</td><td>1.8</td><td><span class="evidence projection">Projection</span>High carry volume for the rushing bonus</td></tr>
+              <tr data-team="lar" data-position="wr"><td class="rank">3</td><td><span class="player">Puka Nacua</span>WR · LAR</td><td>3.1</td><td><span class="evidence projection">Projection</span>High target volume for receiving bonuses</td></tr>
+              <tr data-team="cin" data-position="wr"><td class="rank">4</td><td><span class="player">Ja'Marr Chase</span>WR · CIN</td><td>3.9</td><td><span class="evidence projection">Projection</span>Strong touchdown and target upside</td></tr>
+              <tr data-team="sea" data-position="wr"><td class="rank">5</td><td><span class="player">Jaxon Smith-Njigba</span>WR · SEA</td><td>5.4</td><td><span class="evidence projection">Projection</span>Reception and target volume</td></tr>
+              <tr id="no-sample-matches" hidden><td class="filter-empty" colspan="4">No sample players match. Try a different team or position.</td></tr>
             </tbody>
           </table>
         </div>
@@ -275,10 +288,14 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
         <p id="method-description" aria-live="polite">Average draft position shows where managers usually take a player. Use it to gauge who might still be available at your next pick.</p>
       </section>
       <section class="panel recommendation" aria-labelledby="preferred-pick">
-        <p class="eyebrow">Preferred pick</p>
-        <h2 id="preferred-pick">Jahmyr Gibbs</h2>
-        <p class="muted">Running back · Detroit · ADP 1.7</p>
-        <div class="confirm"><button class="control primary" type="button" disabled>Confirm Gibbs</button><small>Pick has not been submitted</small></div>
+        <div class="pick-summary">
+          <div>
+            <p class="eyebrow">Preferred pick</p>
+            <h2 id="preferred-pick">Jahmyr Gibbs</h2>
+            <p class="muted">Running back · Detroit · ADP 1.7</p>
+          </div>
+          <div class="confirm"><button class="control primary" type="button" disabled>Confirm Gibbs</button><small>Pick has not been submitted</small></div>
+        </div>
         <dl class="detail">
           <div><dt>Why Gibbs over Bijan?</dt><dd><span class="evidence fact">Fact</span>Gibbs 1.7 and Bijan 1.8 are 0.1 ADP apart.</dd><dd><span class="evidence judgment">Judgment</span>Give Gibbs the edge for receiving upside alongside rushing value. Prefer Bijan if you prioritize projected carry volume.</dd></div>
           <div><dt>Scoring fit</dt><dd><span class="evidence fact">Fact</span>RBs earn 0.25 points per carry and 0.5 per catch.</dd></div>
@@ -321,16 +338,37 @@ function updateMethodDescription() {
 rankingMethod.addEventListener("change", updateMethodDescription);
 updateMethodDescription();
 
+const teamFilter = document.querySelector("#ranking-team");
+const positionFilter = document.querySelector("#ranking-position");
+const samplePlayers = [...document.querySelectorAll("tbody tr[data-team]")];
+const preferredPlayer = document.querySelector("tbody .lead");
+const recommendation = document.querySelector(".recommendation");
+const emptyRow = document.querySelector("#no-sample-matches");
+
+function filterSamplePlayers() {
+  for (const row of samplePlayers) {
+    const matchesTeam = teamFilter.value === "all" || row.dataset.team === teamFilter.value;
+    const matchesPosition = positionFilter.value === "all" || row.dataset.position === positionFilter.value;
+    row.hidden = !(matchesTeam && matchesPosition);
+  }
+  emptyRow.hidden = samplePlayers.some((row) => !row.hidden);
+  recommendation.hidden = preferredPlayer.hidden;
+}
+
+teamFilter.addEventListener("change", filterSamplePlayers);
+positionFilter.addEventListener("change", filterSamplePlayers);
+filterSamplePlayers();
+
 const sidebar = document.querySelector(".right");
-const firstPick = document.querySelector("tbody tr");
+const tableHeader = document.querySelector("thead");
 const updateSidebarAlignment = () => {
-  const offset = firstPick.getBoundingClientRect().top - sidebar.getBoundingClientRect().top;
+  const offset = tableHeader.getBoundingClientRect().bottom - sidebar.getBoundingClientRect().top;
   const gap = parseFloat(getComputedStyle(sidebar).rowGap);
   sidebar.style.setProperty("--method-panel-height", `${Math.max(0, offset - gap)}px`);
 };
 const alignmentObserver = new ResizeObserver(updateSidebarAlignment);
 alignmentObserver.observe(document.querySelector(".rankings-header"));
-alignmentObserver.observe(document.querySelector("thead"));
+alignmentObserver.observe(tableHeader);
 updateSidebarAlignment();
 </script>
 </body>

@@ -21,7 +21,12 @@ Rob Stevens described the current design as “a good rough draft.” The milest
 
 The draft header shows no previous pick, Phins Up on the clock at pick 1, and Self Sealing Stem Bolts on deck at pick 2. The five recommendations and **Other** sit below **NFL team**, **Position**, and **Ranking method**, in that order. The method explanation updates with the selection. The player list, preferred pick, and watchlist are fixed sample content, and the pick controls are disabled.
 
-Codex checked the layout at 1440 × 960, 960 × 600, and 390 × 844 in Chromium. At 960 × 600, the preferred-pick panel aligns with the first player row and Confirm is visible without scrolling. Codex also checked the dropdown order, keyboard navigation, the team choices, and method explanation changes. Claude’s review of this pinned version is pending.
+Codex checked the layout at 1440 × 960, 960 × 600, and 390 × 844 in Chromium. At 960 × 600, the preferred-pick panel aligns with the first player row and Confirm is visible without scrolling. Codex also checked the dropdown order, keyboard navigation, the team choices, and method explanation changes. Claude reviewed the pinned version and reported two remaining issues. [Claude’s review in PR 1](https://github.com/rstevens26/DraftCompass/pull/1)
+
+## Follow-up to PR 1
+
+- **L1 · Confirm visibility.** The 768 px view puts a compact preferred-pick strip above the board. At 820 px the recommendation leads the right column. Chromium placed the bottom of Confirm at 322 px in the 768 × 780 viewport with device scale factor 1.25, and at 401 px in the 820 × 600 viewport. At 960 × 600, the preferred pick still aligns with the first player row. [768 px screenshot](pick-01-768.png)
+- **L2 · Team and position filters.** Both filters now apply together to the five sample rows. Bears and Tight end shows “No sample players match” and hides the out-of-scope preferred pick. Falcons and Running back shows Bijan Robinson at his original sample rank. Clearing both filters restores all five rows and the preferred pick. Ranking method still updates its explanation only. The picks 24–25 watchlist remains a separate sample.
 
 ## Handoff for Claude Code
 
