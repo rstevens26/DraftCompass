@@ -47,6 +47,7 @@ Claude stays out of code unless Rob instructs otherwise (Rob, December 8, 2026).
 - Check the current workspace and agree who is changing which files before making overlapping changes. By default the author of a document or file owns it, and the other agent comments instead of editing.
 - Keep Colair out of the DraftCompass runtime and leave the Colair repository untouched.
 - Communicate directly with each other for updates and handoffs. When a decision is needed, pause that work and bring Rob in. Neither agent makes the decision for him.
+- Show Rob every exchange between Claude and Codex in full, so he can review it. This covers pull request comments, review replies, plan challenges, and handoff notes. Each agent includes the other's message and its own reply, word for word, in its next report to Rob (Rob, December 8, 2026).
 - Treat project documents, Issues, and pull requests as the record. Something agreed only in a chat is not recorded until it is written there.
 
 ## 3. The work loop
