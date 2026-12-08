@@ -52,3 +52,17 @@ Minor: at 390 × 844 the table scrolls sideways (row is 472 px wide); phones are
 3. What window sizes must the side-by-side layout support, including Windows 125% and 150% scaling (about 768 and 640 CSS px at half of a 1920 screen)?
 4. Should K and FLEX appear as position filters, and what are the 12 starter slots? (Carried from the first review.)
 5. Should the first screens show BeerGoats at pick 16 instead of Phins Up at pick 1, so traded picks and a non-trivial gap are exercised? (Carried from the first review.)
+
+## Follow-up: verification at `e7a881d`
+
+- **Checked:** `design/pick-01.html` at `e7a881d` in Playwright Chromium at 1440×960, 1366×768, 1280×680, 1100×600, 1020×600, 960×600, 901×600, 900×600, 820×600, 801×600, 800×600, 768×780 and 768×600 (scale 1.25), 640×700 (scale 1.5), and 390×844. Filter combinations: Bears+TE, Falcons+RB, All+WR, Lions+All, All+All. Tab order at 768×780.
+- **L1 fixed.** At 800 px and below, the preferred-pick strip sits under the turn header. Confirm's bottom edge is at y 322 at 768×780 and 768×600, y 392 at 640×700, and y 401 at 820×600. At 1440, 1366, and 1280 nothing changed.
+- **L2 fixed.** Filters apply together. Bears+TE shows "No sample players match", Falcons+RB shows only Bijan at rank 2, and All+All restores all five rows and the preferred pick.
+
+New findings (none block the next iteration):
+
+- **N1. A filter that excludes Gibbs removes the preferred pick and Confirm** (`e7a881d`, any width; for example Position = Wide receiver at 960×600). An owner who filters to look at WRs on the clock loses the recommendation and the only enabled-looking pick action. Suggest keeping the preferred pick pinned with "Not in current filter", or filtering the table only. Backlog question: should filters ever change or hide the recommendation?
+- **N2. The 901–1100 px range still clears by 6 px** (Confirm bottom y 594 at 600 tall). The 801–900 rule that moves the recommendation first could extend to about 1100 px, where the first row alignment matters less than the button.
+- **N3. Tab order differs from visual order at 800 px and below.** The strip is visually first but follows the three selects in the DOM. That is harmless while Confirm is disabled, but it matters once Confirm is enabled.
+- **N4. At 768×600 no player row is visible** (the table header ends at the fold). This is acceptable if the strip carries the decision, which argues for adding a one-line reason to the strip.
+- Minor: "Wide receiver" is clipped to "Wide receive" in the Position select at 960 wide.
