@@ -49,7 +49,7 @@ dt { color: var(--subtle); font-size: 12px; }
 .panel-title { padding: 19px 21px 14px; }
 .panel-title p { font-size: 13px; margin-top: 3px; }
 .rankings-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px 16px; }
-.ranking-controls { display: grid; grid-template-columns: minmax(0, 130px) minmax(0, 245px); gap: 4px 10px; max-width: 100%; }
+.ranking-controls { display: grid; grid-template-columns: minmax(0, 110px) minmax(0, 120px) minmax(0, 245px); gap: 4px 10px; max-width: 100%; }
 .ranking-field { display: grid; gap: 4px; min-width: 0; max-width: 100%; }
 .ranking-field label { font-size: 12px; font-weight: 700; }
 .ranking-field select { width: 100%; min-width: 0; min-height: 36px; padding: 6px 9px; border: 1px solid #acbeb5; border-radius: 7px; background: var(--white); color: var(--ink); font: inherit; font-size: 13px; }
@@ -120,6 +120,10 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
   .header-meta { text-align: right; font-size: 11px; }
   td:nth-child(4), th:nth-child(4) { min-width: 150px; }
 }
+@media (max-width: 560px) {
+  .ranking-controls { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .method-field { grid-column: 1 / -1; }
+}
 </style>
 </head>
 <body>
@@ -167,6 +171,44 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
           </div>
           <div class="ranking-controls">
             <div class="ranking-field">
+              <label for="ranking-team">NFL team</label>
+              <select id="ranking-team" aria-describedby="ranking-preview">
+                <option value="all">All teams</option>
+                <option value="sf">49ers</option>
+                <option value="chi">Bears</option>
+                <option value="cin">Bengals</option>
+                <option value="buf">Bills</option>
+                <option value="den">Broncos</option>
+                <option value="cle">Browns</option>
+                <option value="tb">Buccaneers</option>
+                <option value="ari">Cardinals</option>
+                <option value="lac">Chargers</option>
+                <option value="kc">Chiefs</option>
+                <option value="ind">Colts</option>
+                <option value="was">Commanders</option>
+                <option value="dal">Cowboys</option>
+                <option value="mia">Dolphins</option>
+                <option value="phi">Eagles</option>
+                <option value="atl">Falcons</option>
+                <option value="nyg">Giants</option>
+                <option value="jax">Jaguars</option>
+                <option value="nyj">Jets</option>
+                <option value="det">Lions</option>
+                <option value="gb">Packers</option>
+                <option value="car">Panthers</option>
+                <option value="ne">Patriots</option>
+                <option value="lv">Raiders</option>
+                <option value="lar">Rams</option>
+                <option value="bal">Ravens</option>
+                <option value="no">Saints</option>
+                <option value="sea">Seahawks</option>
+                <option value="pit">Steelers</option>
+                <option value="hou">Texans</option>
+                <option value="ten">Titans</option>
+                <option value="min">Vikings</option>
+              </select>
+            </div>
+            <div class="ranking-field">
               <label for="ranking-position">Position</label>
               <select id="ranking-position" aria-describedby="ranking-preview">
                 <option value="all">All positions</option>
@@ -177,7 +219,7 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
                 <option value="dst">Defense / ST</option>
               </select>
             </div>
-            <div class="ranking-field">
+            <div class="ranking-field method-field">
               <label for="ranking-method">Ranking method</label>
               <select id="ranking-method" aria-describedby="ranking-preview">
                 <option value="adp">Average draft position (ADP)</option>
