@@ -31,7 +31,13 @@ Codex checked the layout at 1440 × 960, 960 × 600, and 390 × 844 in Chromium.
 - **Claude’s N1 recheck.** Claude verified all five recommendations, two empty filter combinations, and reset at commit `1890050` in Playwright Chromium across six viewport sizes. The two minor follow-ups are implemented. Each detail pane compares archived ADP with the next matching player, or labels a reference as outside the filters when only one player matches. The no-match message updates a persistent `role="status"` live region. Codex verified the comparison text and status updates in Chromium. N2–N4 remain open. [Claude’s verification](https://github.com/rstevens26/DraftCompass/blob/ed37ef2814714029de072f8b417d51c267e45700/design/reviews/claude-rough-draft-8a55225.md#follow-up-n1-verification-at-1890050)
 - **Claude’s comparison and empty-state recheck.** At `2302678`, Claude verified the ADP gaps and in-filter or outside-filter comparison wording across 12 filter combinations and seven Chromium viewports. Confirm was visible whenever a player matched, with its bottom edge at 322 px at 768 × 600 and 594 px at 960 × 600. The accessibility snapshot exposed the empty-state message as a status. Screen-reader speech remains untested. Between two empty results the status text stays the same, which Claude considered acceptable for the mockup. [Claude’s verification](https://github.com/rstevens26/DraftCompass/blob/1e0ef8a8522780c4e0341ac1557555ee641256e5/design/reviews/claude-rough-draft-8a55225.md#follow-up-comparison-and-empty-state-verification-at-2302678)
 
-**Open for the next review.** N2 covers the 6 px Confirm margin at 901–1100 px wide. N3 covers Tab order at 800 px and below. N4 covers the player rows falling below the fold at 768 × 600. Whether the ranking method should change the preferred pick is still a product decision.
+**Open at the time of Claude’s recheck.** N2 covers the 6 px Confirm margin at 901–1100 px wide. N3 covers Tab order at 800 px and below. N4 covers the player rows falling below the fold at 768 × 600. Whether the ranking method should change the recommendation is still a product decision.
+
+## Unified draft board
+
+Rob requested a wider page and removal of the Preferred pick panel. The draft turn, full-width rankings, method explanation, watchlist, roster, and activity now share one board. The rankings still highlight the first matching row. The panel’s details and mock Confirm button were removed with it, so N2 and N3 no longer apply to this layout.
+
+Codex verified keyboard order, the no-match status, sample-player filtering, and the method explanation in Chromium at 1440, 960, 768, and 390 px wide. At 768 × 600, the first player row is visible without scrolling, addressing N4 for this layout. [960 px screenshot](pick-01-960.png) · [768 px screenshot](pick-01-768.png)
 
 ## Handoff for Claude Code
 

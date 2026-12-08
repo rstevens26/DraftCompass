@@ -21,15 +21,15 @@ h1, h2, p, dl, dd { margin: 0; }
 h2 { font-size: 19px; letter-spacing: -.35px; }
 small { font-size: 12px; }
 .app-header { background: #142d2a; color: #fff; }
-.header-inner, main { width: min(1328px, calc(100% - 88px)); margin: auto; }
+.header-inner, main { width: min(1600px, calc(100% - 48px)); margin: auto; }
 .header-inner { min-height: 66px; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
 .brand { font-size: 20px; letter-spacing: -.55px; font-weight: 750; display: flex; gap: 11px; align-items: center; }
 .mark { display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid #79bf9e; border-radius: 50%; }
 .mark::after { content: ""; background: #a5dabb; width: 8px; height: 13px; transform: rotate(38deg) skewY(-20deg); }
 .header-meta { font-size: 13px; color: #d5e2da; }
 main { padding: 28px 0 23px; }
-.turn, .panel { background: var(--white); border: 1px solid var(--line); border-radius: 12px; }
-.turn { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); align-items: center; padding: 14px 25px; margin-bottom: 20px; }
+.draft-board { overflow: hidden; background: var(--white); border: 1px solid var(--line); border-radius: 12px; }
+.turn { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); align-items: center; padding: 15px 24px; border-bottom: 1px solid var(--line); background: #f7faf8; }
 .turn-side { padding: 4px 0; }
 .turn-side h2 { font-size: 16px; margin-top: 4px; }
 .turn-side .muted { font-size: 13px; }
@@ -45,22 +45,25 @@ h1 { font-size: 32px; letter-spacing: -.95px; line-height: 1.2; }
 .turn-stats > div { display: flex; align-items: baseline; gap: 5px; }
 dt { color: var(--subtle); font-size: 12px; }
 .turn-stats dd { font-size: 13px; font-weight: 730; white-space: nowrap; }
-.grid { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 20px; align-items: start; }
-.panel-title { padding: 19px 21px 14px; }
-.panel-title p { font-size: 13px; margin-top: 3px; }
-.rankings-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px 16px; }
+.rankings-header { padding: 19px 24px 12px; }
+.rankings-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px 16px; }
+.rankings-toolbar p { margin-top: 3px; font-size: 13px; }
+.method-guide { display: flex; flex-wrap: wrap; gap: 3px 9px; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); font-size: 13px; }
+.method-guide p { color: var(--subtle); }
 .ranking-controls { display: grid; grid-template-columns: minmax(0, 110px) minmax(0, 120px) minmax(0, 245px); gap: 4px 10px; max-width: 100%; }
 .ranking-field { display: grid; gap: 4px; min-width: 0; max-width: 100%; }
 .ranking-field label { font-size: 12px; font-weight: 700; }
 .ranking-field select { width: 100%; min-width: 0; min-height: 36px; padding: 6px 9px; border: 1px solid #acbeb5; border-radius: 7px; background: var(--white); color: var(--ink); font: inherit; font-size: 13px; }
 .ranking-field select:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 .ranking-controls small { grid-column: 1 / -1; color: var(--subtle); }
-.table-wrap { overflow-x: auto; }
+.table-wrap { overflow-x: auto; border-top: 1px solid var(--line); }
 table { border-collapse: collapse; width: 100%; text-align: left; }
 th { font-size: 12px; color: var(--subtle); font-weight: 650; background: #f7f9f8; white-space: nowrap; }
 th, td { padding: 11px 10px; border-bottom: 1px solid var(--line); }
-th:first-child, td:first-child { width: 46px; padding-left: 20px; }
-th:last-child, td:last-child { padding-right: 20px; }
+th:first-child, td:first-child { width: 8%; padding-left: 24px; }
+th:nth-child(2) { width: 28%; }
+th:nth-child(3) { width: 10%; }
+th:last-child, td:last-child { padding-right: 24px; }
 td { font-size: 13px; }
 td:nth-child(3) { font-variant-numeric: tabular-nums; }
 .player { display: block; font-size: 14px; font-weight: 730; white-space: nowrap; }
@@ -72,63 +75,35 @@ td:nth-child(3) { font-variant-numeric: tabular-nums; }
 .fact { background: #e7efeb; color: #254d40; }
 .projection { background: #eceefa; color: #424d83; }
 .judgment { background: #f7ede3; color: #77411d; }
-.lookahead { margin-top: 16px; }
-.lookahead ul { list-style: none; padding: 0 20px; margin: 0; }
-.lookahead li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; border-top: 1px solid var(--line); padding: 8px 0; font-size: 13px; }
-.lookahead .note { padding: 9px 20px 13px; }
+.board-footer { padding: 11px 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.control { font: inherit; font-weight: 700; border: 1px solid #acbeb5; border-radius: 7px; background: #fff; color: var(--green); padding: 8px 13px; }
+.board-notes { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, .75fr); border-top: 1px solid var(--line); }
+.board-notes section { padding: 14px 24px; }
+.board-notes section + section { border-left: 1px solid var(--line); }
+.board-notes h2 { font-size: 16px; }
+.board-notes p { font-size: 13px; }
+.lookahead ul { list-style: none; padding: 0; margin: 6px 0; }
+.lookahead li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 10px; border-bottom: 1px solid var(--line); padding: 5px 0; font-size: 13px; }
 .toss { background: #eceefa; color: #424d83; }
 .there { background: #eaf4e9; color: #285938; }
-.board-footer { padding: 13px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.control { display: inline-block; font: inherit; font-weight: 700; border: 1px solid #acbeb5; border-radius: 7px; background: #fff; color: var(--green); padding: 8px 13px; }
-.control.primary { background: var(--green); border-color: var(--green); color: #fff; }
-.right { display: grid; gap: 16px; grid-template-rows: minmax(var(--method-panel-height, 0px), auto) auto auto; }
-.method-guide { padding: 12px 20px; background: #f7faf8; }
-.method-guide h2 { font-size: 16px; }
-.method-guide p { margin-top: 4px; color: var(--subtle); font-size: 13px; }
-.recommendation { padding: 18px 21px; border-top: 4px solid #397d61; }
-.recommendation h2 { font-size: 27px; line-height: 1.12; margin: 4px 0; }
-.detail { margin-top: 12px; display: grid; gap: 8px; }
-.detail > div { padding-top: 8px; border-top: 1px solid var(--line); }
-.detail dt { color: var(--ink); font-weight: 750; }
-.detail dd + dd { margin-top: 4px; }
-.detail dd { font-size: 13px; color: var(--subtle); }
-.confirm { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 15px; }
-.confirm small { color: var(--subtle); }
-.roster { padding: 14px 20px; }
-.roster h2 { font-size: 16px; }
-.roster-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
-.slots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin: 9px 0 7px; }
-.slots div { border-radius: 5px; background: #f3f6f4; padding: 4px 5px; text-align: center; }
+.roster-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 3px 12px; }
+.slots { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0; }
+.slots div { display: flex; align-items: baseline; gap: 4px; }
 .slots dd { font-weight: 700; font-size: 13px; }
-.context { padding: 14px 20px; margin-top: 16px; }
-.context h2 { font-size: 16px; }
-.context p { font-size: 13px; margin-top: 3px; }
+.context p { margin-top: 5px; }
 footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
 @media (max-width: 1100px) {
-  .header-inner, main { width: calc(100% - 36px); }
-  .grid { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 14px; }
-  .turn { padding: 12px 18px; margin-bottom: 14px; }
+  .header-inner, main { width: calc(100% - 28px); }
+  .turn { padding: 12px 18px; }
   main { padding-top: 16px; }
 }
-@media (min-width: 801px) and (max-width: 900px) {
-  .right { grid-template-rows: auto; }
-  .recommendation { order: -1; }
-}
 @media (max-width: 800px) {
-  .grid { grid-template-columns: minmax(0, 1fr); }
-  .board-column, .right, .recommendation:not([hidden]) { display: contents; }
-  .pick-summary { order: -3; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; padding: 12px 18px; background: var(--white); border: 1px solid var(--line); border-top: 4px solid #397d61; border-radius: 12px; }
-  .pick-summary .confirm { margin-top: 0; }
-  .rankings { order: -2; }
-  .method-guide { order: -1; }
-  .recommendation .detail { margin: 0; padding: 12px 18px; background: var(--white); border: 1px solid var(--line); border-radius: 12px; }
-  .recommendation .detail > :first-child { border-top: 0; padding-top: 0; }
-  .lookahead, .context { margin-top: 0; }
+  .board-notes { grid-template-columns: minmax(0, 1fr); }
+  .board-notes section + section { border-left: 0; border-top: 1px solid var(--line); }
 }
 @media (max-width: 640px) {
   .turn { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 10px; }
   .turn-current { grid-column: 1 / -1; grid-row: 1; border-inline: 0; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
-  .board-footer { align-items: flex-start; flex-direction: column; }
   .header-meta { text-align: right; font-size: 11px; }
   td:nth-child(4), th:nth-child(4) { min-width: 150px; }
 }
@@ -146,37 +121,37 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
   </div>
 </header>
 <main>
-  <section class="turn" aria-label="Current draft turn">
-    <section class="turn-side turn-previous" aria-label="Last pick">
-      <p class="eyebrow">Last pick</p>
-      <h2>No pick yet</h2>
-    </section>
-    <div class="turn-current">
-      <div class="on-clock">
-        <div class="pick-number"><small>PICK</small>01</div>
-        <div>
-          <p class="eyebrow">On the clock</p>
-          <h1>Phins Up</h1>
-          <p class="muted">Round 1 · 12-team snake</p>
+  <div class="draft-board">
+    <section class="turn" aria-label="Current draft turn">
+      <section class="turn-side turn-previous" aria-label="Last pick">
+        <p class="eyebrow">Last pick</p>
+        <h2>No pick yet</h2>
+      </section>
+      <div class="turn-current">
+        <div class="on-clock">
+          <div class="pick-number"><small>PICK</small>01</div>
+          <div>
+            <p class="eyebrow">On the clock</p>
+            <h1>Phins Up</h1>
+            <p class="muted">Round 1 · 12-team snake</p>
+          </div>
         </div>
+        <dl class="turn-stats">
+          <div><dt>Your next picks</dt><dd>24, 25</dd></div>
+          <div><dt>Picks before your turn</dt><dd>22</dd></div>
+          <div><dt>Players drafted</dt><dd>0</dd></div>
+        </dl>
       </div>
-      <dl class="turn-stats">
-        <div><dt>Your next picks</dt><dd>24, 25</dd></div>
-        <div><dt>Picks before your turn</dt><dd>22</dd></div>
-        <div><dt>Players drafted</dt><dd>0</dd></div>
-      </dl>
-    </div>
-    <section class="turn-side turn-next" aria-label="On deck">
-      <p class="eyebrow">On deck</p>
-      <h2>Self Sealing Stem Bolts</h2>
-      <p class="muted">Pick 02</p>
+      <section class="turn-side turn-next" aria-label="On deck">
+        <p class="eyebrow">On deck</p>
+        <h2>Self Sealing Stem Bolts</h2>
+        <p class="muted">Pick 02</p>
+      </section>
     </section>
-  </section>
 
-  <div class="grid">
-    <div class="board-column">
-      <section class="panel rankings" aria-labelledby="rankings">
-        <header class="panel-title rankings-header">
+    <section class="rankings" aria-labelledby="rankings">
+      <header class="rankings-header">
+        <div class="rankings-toolbar">
           <div>
             <h2 id="rankings">Best available</h2>
             <p class="muted">Ranked for your opening pick.</p>
@@ -248,65 +223,50 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
             </div>
             <small id="ranking-preview">Filters apply to sample players · Ranking method is a preview</small>
           </div>
-        </header>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col"><span class="evidence fact">Fact</span> ADP</th><th scope="col">Why consider</th></tr></thead>
-            <tbody>
-              <tr class="lead" data-player="gibbs" data-team="det" data-position="rb"><td class="rank">1</td><td><span class="player">Jahmyr Gibbs</span>RB · DET</td><td>1.7</td><td><span class="evidence judgment">Judgment</span>Prefer the two-way scoring profile</td></tr>
-              <tr data-player="robinson" data-team="atl" data-position="rb"><td class="rank">2</td><td><span class="player">Bijan Robinson</span>RB · ATL</td><td>1.8</td><td><span class="evidence projection">Projection</span>High carry volume for the rushing bonus</td></tr>
-              <tr data-player="nacua" data-team="lar" data-position="wr"><td class="rank">3</td><td><span class="player">Puka Nacua</span>WR · LAR</td><td>3.1</td><td><span class="evidence projection">Projection</span>High target volume for receiving bonuses</td></tr>
-              <tr data-player="chase" data-team="cin" data-position="wr"><td class="rank">4</td><td><span class="player">Ja'Marr Chase</span>WR · CIN</td><td>3.9</td><td><span class="evidence projection">Projection</span>Strong touchdown and target upside</td></tr>
-              <tr data-player="smith-njigba" data-team="sea" data-position="wr"><td class="rank">5</td><td><span class="player">Jaxon Smith-Njigba</span>WR · SEA</td><td>5.4</td><td><span class="evidence projection">Projection</span>Reception and target volume</td></tr>
-            </tbody>
-          </table>
-          <p id="no-sample-matches" class="filter-empty" role="status"></p>
         </div>
-        <div class="board-footer"><button class="control" type="button" disabled>Other player…</button><small class="muted">ADP is average draft position.</small></div>
-      </section>
-      <section class="panel lookahead" aria-labelledby="lookahead">
-        <header class="panel-title">
-          <h2 id="lookahead">Who may be there at picks 24–25</h2>
-          <p class="muted"><span class="evidence projection">Projection</span>Illustrative watchlist for your back-to-back picks.</p>
-        </header>
+        <div class="method-guide">
+          <strong>How this ranking works</strong>
+          <p id="method-description" aria-live="polite">Average draft position shows where managers usually take a player. Use it to gauge who might still be available at your next pick.</p>
+        </div>
+      </header>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col"><span class="evidence fact">Fact</span> ADP</th><th scope="col">Why consider</th></tr></thead>
+          <tbody>
+            <tr class="lead" data-team="det" data-position="rb"><td class="rank">1</td><td><span class="player">Jahmyr Gibbs</span>RB · DET</td><td>1.7</td><td><span class="evidence judgment">Judgment</span>Prefer the two-way scoring profile</td></tr>
+            <tr data-team="atl" data-position="rb"><td class="rank">2</td><td><span class="player">Bijan Robinson</span>RB · ATL</td><td>1.8</td><td><span class="evidence projection">Projection</span>High carry volume for the rushing bonus</td></tr>
+            <tr data-team="lar" data-position="wr"><td class="rank">3</td><td><span class="player">Puka Nacua</span>WR · LAR</td><td>3.1</td><td><span class="evidence projection">Projection</span>High target volume for receiving bonuses</td></tr>
+            <tr data-team="cin" data-position="wr"><td class="rank">4</td><td><span class="player">Ja'Marr Chase</span>WR · CIN</td><td>3.9</td><td><span class="evidence projection">Projection</span>Strong touchdown and target upside</td></tr>
+            <tr data-team="sea" data-position="wr"><td class="rank">5</td><td><span class="player">Jaxon Smith-Njigba</span>WR · SEA</td><td>5.4</td><td><span class="evidence projection">Projection</span>Reception and target volume</td></tr>
+          </tbody>
+        </table>
+        <p id="no-sample-matches" class="filter-empty" role="status"></p>
+      </div>
+      <div class="board-footer"><button class="control" type="button" disabled>Other player…</button><small class="muted">ADP is average draft position.</small></div>
+    </section>
+
+    <div class="board-notes">
+      <section class="lookahead" aria-labelledby="lookahead">
+        <h2 id="lookahead">Who may be there at picks 24–25</h2>
         <ul>
-          <li><span><strong>Trey McBride</strong> · TE · ARI</span><span><span class="evidence fact">Fact</span>ADP 28.7 · <span class="availability there">Likely there</span></span></li>
-          <li><span><strong>DeVonta Smith</strong> · WR · PHI</span><span><span class="evidence fact">Fact</span>ADP 29.3 · <span class="availability there">Likely there</span></span></li>
-          <li><span><strong>Kenneth Walker</strong> · RB · KC</span><span><span class="evidence fact">Fact</span>ADP 22.3 · <span class="availability toss">Toss-up</span></span></li>
+          <li><span><strong>Trey McBride</strong> · TE · ARI</span><span>ADP 28.7 · <span class="availability there">Likely there</span></span></li>
+          <li><span><strong>DeVonta Smith</strong> · WR · PHI</span><span>ADP 29.3 · <span class="availability there">Likely there</span></span></li>
+          <li><span><strong>Kenneth Walker</strong> · RB · KC</span><span>ADP 22.3 · <span class="availability toss">Toss-up</span></span></li>
         </ul>
-        <p class="muted note"><small>Availability labels are illustrative. The archived ADP values are market averages.</small></p>
+        <p class="muted"><small>Illustrative availability · Archived market ADP</small></p>
       </section>
-      <section class="panel context" aria-label="Draft activity">
-        <h2>Draft activity</h2>
-        <p class="muted">No picks have been recorded. No positional runs yet.</p>
-      </section>
-    </div>
-
-    <aside class="right" aria-label="Ranking method, recommendation and roster">
-      <section class="panel method-guide" aria-labelledby="method-guide-title">
-        <h2 id="method-guide-title">How this ranking works</h2>
-        <p id="method-description" aria-live="polite">Average draft position shows where managers usually take a player. Use it to gauge who might still be available at your next pick.</p>
-      </section>
-      <section class="panel recommendation" aria-labelledby="preferred-pick">
-        <div class="pick-summary">
-          <div>
-            <p class="eyebrow">Preferred pick</p>
-            <h2 id="preferred-pick" aria-live="polite">Jahmyr Gibbs</h2>
-            <p class="muted" id="pick-context">Running back · Detroit · ADP 1.7</p>
-          </div>
-          <div class="confirm"><button class="control primary" type="button" disabled>Confirm Gibbs</button><small>Pick has not been submitted</small></div>
-        </div>
-        <dl class="detail"></dl>
-      </section>
-
-      <section class="panel roster" aria-labelledby="roster">
+      <section class="roster" aria-labelledby="roster">
         <div class="roster-head"><h2 id="roster">Your roster</h2><small class="muted">0 of 18 active</small></div>
         <dl class="slots">
           <div><dt>QB</dt><dd>0</dd></div><div><dt>RB</dt><dd>0</dd></div><div><dt>WR</dt><dd>0</dd></div><div><dt>TE</dt><dd>0</dd></div><div><dt>DST</dt><dd>0</dd></div>
         </dl>
         <p class="muted"><small>12 starters · 6 bench · 4 separate IR spots</small></p>
       </section>
-    </aside>
+      <section class="context" aria-label="Draft activity">
+        <h2>Draft activity</h2>
+        <p class="muted">No picks have been recorded. No positional runs yet.</p>
+      </section>
+    </div>
   </div>
   <footer>Static interface concept · Archived August 2026 ADP · Illustrative rankings and availability</footer>
 </main>
@@ -336,94 +296,7 @@ updateMethodDescription();
 const teamFilter = document.querySelector("#ranking-team");
 const positionFilter = document.querySelector("#ranking-position");
 const samplePlayers = [...document.querySelectorAll("tbody tr[data-team]")];
-const recommendation = document.querySelector(".recommendation");
 const filterStatus = document.querySelector("#no-sample-matches");
-
-const pickName = document.querySelector("#preferred-pick");
-const pickContext = document.querySelector("#pick-context");
-const confirmPick = recommendation.querySelector(".confirm button");
-const pickDetails = recommendation.querySelector(".detail");
-const positionDetails = {
-  rb: { name: "Running back", scoring: "RBs earn 0.25 points per carry and 0.5 per catch." },
-  wr: { name: "Wide receiver", scoring: "WRs earn 1 point per catch and 0.25 per target." }
-};
-const playerDetails = {
-  gibbs: {
-    team: "Detroit", confirm: "Gibbs", reference: "robinson",
-    judgment: "Give Gibbs the edge for receiving upside alongside rushing value. Prefer Bijan if you prioritize projected carry volume.",
-    workload: "Gibbs can score through both carries and catches. A smaller carry share would reduce the rushing bonus.",
-    nextTurn: "Start with an RB anchor and reassess WR and TE at 24–25."
-  },
-  robinson: {
-    team: "Atlanta", confirm: "Robinson", shortName: "Bijan", reference: "gibbs",
-    judgment: "Prioritize projected carry volume to take advantage of the league’s per-carry bonus.",
-    workload: "A large share of Atlanta’s carries would support his scoring floor. Fewer touches than projected would erode that edge.",
-    nextTurn: "Start with an RB anchor and reassess receivers and tight ends at 24–25."
-  },
-  nacua: {
-    team: "Los Angeles Rams", confirm: "Nacua", reference: "chase",
-    judgment: "Favor the top-ranked sample WR for his projected target volume and fit with the target bonus.",
-    workload: "A large target share would create points on targets and catches. A drop in targets would reduce both sources.",
-    nextTurn: "Start with a WR anchor. If you need an RB at 24–25, the watchlist treats Kenneth Walker as a toss-up."
-  },
-  chase: {
-    team: "Cincinnati", confirm: "Chase", reference: "smith-njigba",
-    judgment: "Favor a receiver with projected target volume and touchdown upside.",
-    workload: "Targets can support weekly scoring, while touchdown swings add uncertainty to the ceiling.",
-    nextTurn: "Start with a WR anchor and reassess RB depth and Trey McBride’s availability at 24–25."
-  },
-  "smith-njigba": {
-    team: "Seattle", confirm: "Smith-Njigba", reference: "chase",
-    judgment: "Favor reception volume as a way to score through both catches and targets.",
-    workload: "Consistent targets would support his outlook. A smaller share of Seattle’s passes would reduce those opportunities.",
-    nextTurn: "Start at WR and compare the remaining RB and TE options at 24–25."
-  }
-};
-
-function renderRecommendation(row, nextMatch) {
-  const player = playerDetails[row.dataset.player];
-  const position = positionDetails[row.dataset.position];
-  const name = row.querySelector(".player").textContent;
-  const adp = row.cells[2].textContent;
-  pickName.textContent = name;
-  pickContext.textContent = `${position.name} · ${player.team} · ADP ${adp}`;
-  confirmPick.textContent = `Confirm ${player.confirm}`;
-
-  const comparisonRow = nextMatch ?? samplePlayers.find((sample) => sample.dataset.player === player.reference);
-  const comparison = playerDetails[comparisonRow.dataset.player];
-  const shortName = player.shortName ?? player.confirm;
-  const comparisonName = comparison.shortName ?? comparison.confirm;
-  const comparisonAdp = comparisonRow.cells[2].textContent;
-  const gap = Math.abs(Number(adp) - Number(comparisonAdp)).toFixed(1);
-  const heading = nextMatch ? `Why ${shortName} over ${comparisonName}?` : `Why ${name}?`;
-  const referenceNote = nextMatch ? "" : ` ${comparisonName} is outside these filters.`;
-  const marketComparison = `${shortName} ${adp} and ${comparisonName} ${comparisonAdp} are ${gap} ADP apart.${referenceNote}`;
-  const sections = [
-    [heading, [["Fact", marketComparison], ["Judgment", player.judgment]]],
-    ["Scoring fit", [["Fact", position.scoring]]],
-    ["Workload and risk", [["Projection", player.workload]]],
-    ["Roster impact and cost of waiting", [
-      ["Judgment", player.nextTurn],
-      ["Projection", "The opening RB and WR tier is likely gone by the turn."]
-    ]]
-  ];
-
-  pickDetails.replaceChildren(...sections.map(([heading, entries]) => {
-    const group = document.createElement("div");
-    const term = document.createElement("dt");
-    term.textContent = heading;
-    group.append(term);
-    for (const [type, description] of entries) {
-      const detail = document.createElement("dd");
-      const tag = document.createElement("span");
-      tag.className = `evidence ${type.toLowerCase()}`;
-      tag.textContent = type;
-      detail.append(tag, description);
-      group.append(detail);
-    }
-    return group;
-  }));
-}
 
 function filterSamplePlayers() {
   for (const row of samplePlayers) {
@@ -431,32 +304,16 @@ function filterSamplePlayers() {
     const matchesPosition = positionFilter.value === "all" || row.dataset.position === positionFilter.value;
     row.hidden = !(matchesTeam && matchesPosition);
   }
-  const [preferredPlayer, nextMatch] = samplePlayers.filter((row) => !row.hidden);
+  const firstMatch = samplePlayers.find((row) => !row.hidden);
   for (const row of samplePlayers) {
-    row.classList.toggle("lead", row === preferredPlayer);
+    row.classList.toggle("lead", row === firstMatch);
   }
-  filterStatus.textContent = preferredPlayer ? "" : "No sample players match. Try a different team or position.";
-  recommendation.hidden = !preferredPlayer;
-  if (preferredPlayer) {
-    renderRecommendation(preferredPlayer, nextMatch);
-  }
+  filterStatus.textContent = firstMatch ? "" : "No sample players match. Try a different team or position.";
 }
 
 teamFilter.addEventListener("change", filterSamplePlayers);
 positionFilter.addEventListener("change", filterSamplePlayers);
 filterSamplePlayers();
-
-const sidebar = document.querySelector(".right");
-const tableHeader = document.querySelector("thead");
-const updateSidebarAlignment = () => {
-  const offset = tableHeader.getBoundingClientRect().bottom - sidebar.getBoundingClientRect().top;
-  const gap = parseFloat(getComputedStyle(sidebar).rowGap);
-  sidebar.style.setProperty("--method-panel-height", `${Math.max(0, offset - gap)}px`);
-};
-const alignmentObserver = new ResizeObserver(updateSidebarAlignment);
-alignmentObserver.observe(document.querySelector(".rankings-header"));
-alignmentObserver.observe(tableHeader);
-updateSidebarAlignment();
 </script>
 </body>
 </html>
