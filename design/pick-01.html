@@ -84,6 +84,7 @@ td:nth-child(3) { font-variant-numeric: tabular-nums; }
 .preferred-tag { display: inline-block; margin-left: 5px; padding: 1px 5px; border-radius: 4px; background: #d9ebdf; color: #174a37; font-size: 11px; font-weight: 700; }
 .preferred-tag[hidden] { display: none; }
 .rank { color: var(--green); font-weight: 750; font-variant-numeric: tabular-nums; }
+.empty-slot { height: 62px; color: var(--subtle); }
 .filter-empty:not(:empty) { padding: 14px 20px; color: var(--subtle); font-size: 13px; }
 .availability { display: inline-block; white-space: nowrap; padding: 3px 8px; border-radius: 5px; font-weight: 650; font-size: 12px; }
 .evidence { display: inline-block; padding: 2px 6px; margin-right: 5px; border-radius: 4px; font-size: 11px; font-weight: 700; white-space: nowrap; vertical-align: 1px; }
@@ -254,12 +255,12 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
       </header>
       <div class="player-board">
         <div class="table-wrap">
+          <p id="no-sample-matches" class="filter-empty" role="status"></p>
+          <button class="control clear-filters" id="clear-filters" type="button" hidden>Clear filters</button>
           <table class="rankings-table" aria-labelledby="rankings">
             <thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col"><span class="evidence fact">Fact</span> ADP</th><th scope="col">Why consider</th></tr></thead>
             <tbody id="player-rows"></tbody>
           </table>
-          <p id="no-sample-matches" class="filter-empty" role="status"></p>
-          <button class="control clear-filters" id="clear-filters" type="button" hidden>Clear filters</button>
         </div>
         <div class="board-footer">
           <div class="selection-status" role="status">
@@ -612,7 +613,19 @@ function makeRow(player) {
 }
 
 const playerRows = players.map(makeRow);
-rowContainer.append(...playerRows);
+const filteredRowLimit = 5;
+const emptySlots = Array.from({length: filteredRowLimit}, () => {
+  const slot = document.createElement("tr");
+  slot.className = "empty-slot";
+  slot.setAttribute("aria-hidden", "true");
+  slot.hidden = true;
+  slot.insertCell().textContent = "—";
+  slot.insertCell().textContent = "No more matching players";
+  slot.insertCell();
+  slot.insertCell();
+  return slot;
+});
+rowContainer.append(...playerRows, ...emptySlots);
 
 function renderStats(row) {
   const player = playerFor(row);
@@ -708,7 +721,7 @@ function filterPlayers() {
     const matchesPosition = positionFilter.value === "all" || player.position.toLowerCase() === positionFilter.value;
     return player.rank !== recordedRank && matchesTeam && matchesPosition;
   });
-  visibleRows = filtersActive ? matchingRows.slice(0, 5) : matchingRows;
+  visibleRows = filtersActive ? matchingRows.slice(0, filteredRowLimit) : matchingRows;
 
   const firstMatch = visibleRows[0];
   const shownRows = new Set(visibleRows);
@@ -716,6 +729,10 @@ function filterPlayers() {
     row.hidden = !shownRows.has(row);
     row.classList.toggle("lead", row === firstMatch);
     row.querySelector(".preferred-tag").hidden = row !== firstMatch;
+  }
+  const emptyCount = filtersActive ? filteredRowLimit - visibleRows.length : 0;
+  for (const [index, slot] of emptySlots.entries()) {
+    slot.hidden = index >= emptyCount;
   }
   const count = matchingRows.length;
   const countLabel = count > visibleRows.length
