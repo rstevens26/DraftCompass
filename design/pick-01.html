@@ -50,14 +50,23 @@ dt { color: var(--subtle); font-size: 12px; }
 .rankings-toolbar p { margin-top: 3px; font-size: 13px; }
 .method-guide { display: flex; flex-wrap: wrap; gap: 3px 9px; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); font-size: 13px; }
 .method-guide p { color: var(--subtle); }
-.ranking-controls { display: grid; grid-template-columns: minmax(0, 110px) minmax(0, 120px) minmax(0, 245px); gap: 4px 10px; max-width: 100%; }
+.ranking-controls { display: grid; grid-template-columns: minmax(0, 130px) minmax(0, 145px); gap: 4px 10px; max-width: 100%; }
 .ranking-field { display: grid; gap: 4px; min-width: 0; max-width: 100%; }
 .ranking-field label { font-size: 12px; font-weight: 700; }
 .ranking-field select { width: 100%; min-width: 0; min-height: 36px; padding: 6px 9px; border: 1px solid #acbeb5; border-radius: 7px; background: var(--white); color: var(--ink); font: inherit; font-size: 13px; }
 .ranking-field select:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
-.ranking-controls small { grid-column: 1 / -1; color: var(--subtle); }
-.player-board { display: grid; grid-template-columns: minmax(0, 1fr) minmax(244px, 29%); border-top: 1px solid var(--line); }
-.table-wrap { overflow-x: auto; }
+.result-count { font-size: 13px; color: var(--subtle); }
+.player-board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(244px, 29%);
+  grid-template-rows: var(--list-height, 350px) auto;
+  grid-template-areas: "list stats" "actions actions";
+  border-top: 1px solid var(--line);
+}
+.table-wrap { grid-area: list; overflow: auto; }
+.rankings-table { border-collapse: separate; border-spacing: 0; }
+.rankings-table thead th { position: sticky; top: 0; z-index: 1; }
+.clear-filters { margin: 0 20px 12px; }
 table { border-collapse: collapse; width: 100%; text-align: left; }
 th { font-size: 12px; color: var(--subtle); font-weight: 650; background: #f7f9f8; white-space: nowrap; }
 th, td { padding: 11px 10px; border-bottom: 1px solid var(--line); }
@@ -81,7 +90,7 @@ td:nth-child(3) { font-variant-numeric: tabular-nums; }
 .fact { background: #e7efeb; color: #254d40; }
 .projection { background: #eceefa; color: #424d83; }
 .judgment { background: #f7ede3; color: #77411d; }
-.stats-panel { padding: 14px 16px; border-left: 1px solid var(--line); background: #f7faf8; }
+.stats-panel { grid-area: stats; overflow: auto; padding: 14px 16px; border-left: 1px solid var(--line); background: #f7faf8; }
 .stats-panel h2 { font-size: 16px; }
 .stats-panel h3 { margin: 3px 0 0; font-size: 18px; }
 .stats-panel p { font-size: 12px; }
@@ -90,9 +99,8 @@ td:nth-child(3) { font-variant-numeric: tabular-nums; }
 .stats-table th { white-space: normal; }
 .stats-table th:first-child { font-weight: 600; }
 .stats-table td, .stats-table thead th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
-.stats-source { margin-top: 7px; }
-.stats-source a { color: var(--green); }
-.board-footer { position: sticky; bottom: 0; z-index: 1; padding: 11px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; background: var(--white); border-block: 1px solid var(--line); }
+footer a { color: var(--green); }
+.board-footer { grid-area: actions; padding: 11px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; background: var(--white); border-block: 1px solid var(--line); }
 .selection-status { flex: 1 1 230px; font-size: 13px; }
 .selection-status small { display: block; color: var(--subtle); }
 .control { font: inherit; font-weight: 700; border: 1px solid #acbeb5; border-radius: 7px; background: #fff; color: var(--green); padding: 8px 13px; }
@@ -131,14 +139,15 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
   .turn { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 10px; }
   .turn-current { grid-column: 1 / -1; grid-row: 1; border-inline: 0; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
   .header-meta { text-align: right; font-size: 11px; }
-  .player-board, .selection-detail dl { grid-template-columns: minmax(0, 1fr); }
+  .player-board { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; grid-template-areas: "list" "actions" "stats"; }
+  .table-wrap { max-height: 290px; }
+  .selection-detail dl { grid-template-columns: minmax(0, 1fr); }
   .stats-panel { border-left: 0; border-top: 1px solid var(--line); }
   .rankings-table :is(th, td):first-child { padding-left: 12px; }
   .rankings-table :is(th, td):last-child { padding-right: 12px; }
 }
 @media (max-width: 560px) {
   .ranking-controls { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .method-field { grid-column: 1 / -1; }
 }
 </style>
 </head>
@@ -183,12 +192,12 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
         <div class="rankings-toolbar">
           <div>
             <h2 id="rankings">Best available</h2>
-            <p class="muted">Ranked for your opening pick.</p>
+            <p class="muted">Ranked by ADP (archived August 2026)</p>
           </div>
           <div class="ranking-controls">
             <div class="ranking-field">
               <label for="ranking-team">NFL team</label>
-              <select id="ranking-team" aria-describedby="ranking-preview">
+              <select id="ranking-team">
                 <option value="all">All teams</option>
                 <option value="sf">49ers</option>
                 <option value="chi">Bears</option>
@@ -226,7 +235,7 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
             </div>
             <div class="ranking-field">
               <label for="ranking-position">Position</label>
-              <select id="ranking-position" aria-describedby="ranking-preview">
+              <select id="ranking-position">
                 <option value="all">All positions</option>
                 <option value="qb">Quarterback</option>
                 <option value="rb">Running back</option>
@@ -235,64 +244,44 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
                 <option value="dst">Defense / ST</option>
               </select>
             </div>
-            <div class="ranking-field method-field">
-              <label for="ranking-method">Ranking method</label>
-              <select id="ranking-method" aria-describedby="ranking-preview">
-                <option value="adp">Average draft position (ADP)</option>
-                <option value="ecr">Expert consensus (ECR)</option>
-                <option value="points">Projected fantasy points</option>
-                <option value="vorp">Value over replacement (VORP)</option>
-                <option value="vona">Value over next available (VONA)</option>
-                <option value="tiers">Tier-based rankings</option>
-                <option value="risk">Risk-adjusted rankings</option>
-                <option value="roster">Roster-adjusted rankings</option>
-                <option value="simulation">Simulation-based rankings</option>
-                <option value="auction">Auction values</option>
-              </select>
-            </div>
-            <small id="ranking-preview">Filters apply to sample players · Ranking method is a preview</small>
           </div>
         </div>
         <div class="method-guide">
           <strong>How this ranking works</strong>
-          <p id="method-description" aria-live="polite">Average draft position shows where managers usually take a player. Use it to gauge who might still be available at your next pick.</p>
+          <p>Average draft position measures where managers usually select a player.</p>
+          <span class="result-count" id="result-count" role="status"></span>
         </div>
       </header>
       <div class="player-board">
         <div class="table-wrap">
           <table class="rankings-table" aria-labelledby="rankings">
             <thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col"><span class="evidence fact">Fact</span> ADP</th><th scope="col">Why consider</th></tr></thead>
-            <tbody>
-              <tr class="player-row lead" tabindex="0" data-player="gibbs" data-team="det" data-position="rb"><td class="rank">1</td><td><span class="player">Jahmyr Gibbs</span>RB · DET<span class="preferred-tag" hidden>Preferred</span></td><td>1.7</td><td><span class="evidence judgment">Judgment</span>Prefer the two-way scoring profile</td></tr>
-              <tr class="player-row" tabindex="0" data-player="robinson" data-team="atl" data-position="rb"><td class="rank">2</td><td><span class="player">Bijan Robinson</span>RB · ATL<span class="preferred-tag" hidden>Preferred</span></td><td>1.8</td><td><span class="evidence projection">Projection</span>High carry volume for the rushing bonus</td></tr>
-              <tr class="player-row" tabindex="0" data-player="nacua" data-team="lar" data-position="wr"><td class="rank">3</td><td><span class="player">Puka Nacua</span>WR · LAR<span class="preferred-tag" hidden>Preferred</span></td><td>3.1</td><td><span class="evidence projection">Projection</span>High target volume for receiving bonuses</td></tr>
-              <tr class="player-row" tabindex="0" data-player="chase" data-team="cin" data-position="wr"><td class="rank">4</td><td><span class="player">Ja'Marr Chase</span>WR · CIN<span class="preferred-tag" hidden>Preferred</span></td><td>3.9</td><td><span class="evidence projection">Projection</span>Strong touchdown and target upside</td></tr>
-              <tr class="player-row" tabindex="0" data-player="smith-njigba" data-team="sea" data-position="wr"><td class="rank">5</td><td><span class="player">Jaxon Smith-Njigba</span>WR · SEA<span class="preferred-tag" hidden>Preferred</span></td><td>5.4</td><td><span class="evidence projection">Projection</span>Reception and target volume</td></tr>
-            </tbody>
+            <tbody id="player-rows"></tbody>
           </table>
           <p id="no-sample-matches" class="filter-empty" role="status"></p>
+          <button class="control clear-filters" id="clear-filters" type="button" hidden>Clear filters</button>
         </div>
-        <aside class="stats-panel" aria-labelledby="stats-heading">
+        <div class="board-footer">
+          <div class="selection-status" role="status">
+            <strong id="selected-player">Select a player</strong>
+            <small id="confirm-hint">Nothing is recorded until you confirm.</small>
+          </div>
+          <button class="control" type="button" disabled>Other player…</button>
+          <button class="control primary" id="confirm-pick" type="button" disabled>Confirm pick 1</button>
+        </div>
+        <aside class="stats-panel" aria-labelledby="stats-heading" tabindex="0">
           <h2 id="stats-heading">Player stats</h2>
           <p class="muted" id="stats-prompt">Select a player to see their latest regular-season game and season totals.</p>
           <div id="stats-content" hidden>
             <h3 id="stats-player"></h3>
             <p class="muted stats-context" id="stats-context"></p>
-            <table class="stats-table" aria-labelledby="stats-player stats-heading">
+            <table class="stats-table" id="stats-table" aria-labelledby="stats-player stats-heading">
               <thead><tr><th scope="col">Stat</th><th scope="col" id="stats-latest"></th><th scope="col">Season</th></tr></thead>
               <tbody id="stats-rows"></tbody>
             </table>
-            <p class="stats-source"><a href="https://github.com/nflverse/nflverse-data/releases/tag/stats_player">Source: nflverse player stats</a></p>
+            <p class="muted" id="stats-message" hidden></p>
           </div>
         </aside>
-      </div>
-      <div class="board-footer">
-        <div class="selection-status" role="status">
-          <strong id="selected-player">Select a player</strong>
-          <small id="confirm-hint">Nothing is recorded until you confirm.</small>
-        </div>
-        <button class="control" type="button" disabled>Other player…</button>
-        <button class="control primary" id="confirm-pick" type="button" disabled>Confirm pick 1</button>
       </div>
       <section class="selection-detail" aria-labelledby="selection-detail-heading" hidden>
         <h2 id="selection-detail-heading">Pick analysis</h2>
@@ -313,7 +302,7 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
       <section class="roster" aria-labelledby="roster">
         <div class="roster-head"><h2 id="roster">Your roster</h2><small class="muted" id="roster-total">0 of 18 active</small></div>
         <dl class="slots">
-          <div><dt>QB</dt><dd>0</dd></div><div><dt>RB</dt><dd id="roster-rb">0</dd></div><div><dt>WR</dt><dd id="roster-wr">0</dd></div><div><dt>TE</dt><dd>0</dd></div><div><dt>DST</dt><dd>0</dd></div>
+          <div><dt>QB</dt><dd id="roster-qb">0</dd></div><div><dt>RB</dt><dd id="roster-rb">0</dd></div><div><dt>WR</dt><dd id="roster-wr">0</dd></div><div><dt>TE</dt><dd id="roster-te">0</dd></div><div><dt>DST</dt><dd id="roster-dst">0</dd></div>
         </dl>
         <p class="muted"><small>12 starters · 6 bench · 4 separate IR spots</small></p>
       </section>
@@ -323,116 +312,166 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
       </section>
     </div>
   </div>
-  <footer>Static interface concept · Archived August 2026 ADP · Illustrative rankings and availability</footer>
+  <footer>Draft mockup · 116 players from the archived August 2026 ADP snapshot · Illustrative availability ·
+    <a href="https://github.com/nflverse/nflverse-data/releases/tag/stats_player">2025 player stats</a> ·
+    <a href="https://github.com/nflverse/nflverse-data/releases/tag/stats_team">2025 team stats</a>
+  </footer>
 </main>
+<script id="player-pool" type="application/json">
+[
+  {"rank":1,"name":"Jahmyr Gibbs","position":"RB","team":"DET","adp":"1.7","playerId":"00-0039139","stats":{"state":"matched","games":17,"teams":["DET"],"week":18,"opponent":"CHI","metrics":[["Carries",19,243],["Rush yards",80,1223],["Rush TD",0,13],["Targets",5,94],["Catches",3,77],["Rec. yards",33,616],["Rec. TD",1,5]]}},
+  {"rank":2,"name":"Bijan Robinson","position":"RB","team":"ATL","adp":"1.8","playerId":"00-0038542","stats":{"state":"matched","games":17,"teams":["ATL"],"week":18,"opponent":"NO","metrics":[["Carries",15,287],["Rush yards",33,1478],["Rush TD",0,7],["Targets",3,103],["Catches",3,79],["Rec. yards",10,820],["Rec. TD",0,4]]}},
+  {"rank":3,"name":"Puka Nacua","position":"WR","team":"LAR","adp":"3.1","playerId":"00-0039075","stats":{"state":"matched","games":16,"teams":["LAR"],"week":18,"opponent":"ARI","metrics":[["Carries",2,10],["Rush yards",24,105],["Rush TD",0,1],["Targets",11,166],["Catches",10,129],["Rec. yards",76,1715],["Rec. TD",1,10]]}},
+  {"rank":4,"name":"Ja'Marr Chase","position":"WR","team":"CIN","adp":"3.9","playerId":"00-0036900","stats":{"state":"matched","games":16,"teams":["CIN"],"week":18,"opponent":"CLE","metrics":[["Carries",0,3],["Rush yards",0,14],["Rush TD",0,0],["Targets",10,185],["Catches",8,125],["Rec. yards",96,1412],["Rec. TD",1,8]]}},
+  {"rank":5,"name":"Jaxon Smith-Njigba","position":"WR","team":"SEA","adp":"5.4","playerId":"00-0038543","stats":{"state":"matched","games":17,"teams":["SEA"],"week":18,"opponent":"SF","metrics":[["Carries",0,7],["Rush yards",0,36],["Rush TD",0,0],["Targets",8,163],["Catches",6,119],["Rec. yards",84,1793],["Rec. TD",0,10]]}},
+  {"rank":6,"name":"Amon-Ra St. Brown","position":"WR","team":"DET","adp":"6.3","playerId":"00-0036963","stats":{"state":"matched","games":17,"teams":["DET"],"week":18,"opponent":"CHI","metrics":[["Carries",0,3],["Rush yards",0,9],["Rush TD",0,0],["Targets",15,172],["Catches",11,117],["Rec. yards",139,1401],["Rec. TD",0,11]]}},
+  {"rank":7,"name":"Christian McCaffrey","position":"RB","team":"SF","adp":"6.5","playerId":"00-0033280","stats":{"state":"matched","games":17,"teams":["SF"],"week":18,"opponent":"SEA","metrics":[["Carries",8,311],["Rush yards",23,1202],["Rush TD",0,10],["Targets",7,129],["Catches",6,102],["Rec. yards",34,924],["Rec. TD",0,7]]}},
+  {"rank":8,"name":"Jonathan Taylor","position":"RB","team":"IND","adp":"7.4","playerId":"00-0036223","stats":{"state":"matched","games":17,"teams":["IND"],"week":18,"opponent":"HOU","metrics":[["Carries",14,323],["Rush yards",26,1585],["Rush TD",0,18],["Targets",2,55],["Catches",2,46],["Rec. yards",13,378],["Rec. TD",0,2]]}},
+  {"rank":9,"name":"Drake London","position":"WR","team":"ATL","adp":"9.9","playerId":"00-0037238","stats":{"state":"matched","games":12,"teams":["ATL"],"week":18,"opponent":"NO","metrics":[["Carries",0,0],["Rush yards",0,0],["Rush TD",0,0],["Targets",8,112],["Catches",4,68],["Rec. yards",78,919],["Rec. TD",1,7]]}},
+  {"rank":10,"name":"De'Von Achane","position":"RB","team":"MIA","adp":"10.2","playerId":"00-0039040","stats":{"state":"matched","games":16,"teams":["MIA"],"week":17,"opponent":"TB","metrics":[["Carries",18,238],["Rush yards",83,1350],["Rush TD",0,8],["Targets",3,85],["Catches",3,67],["Rec. yards",29,488],["Rec. TD",0,4]]}},
+  {"rank":11,"name":"CeeDee Lamb","position":"WR","team":"DAL","adp":"10.6","playerId":"00-0036358","stats":{"state":"matched","games":13,"teams":["DAL"],"week":18,"opponent":"NYG","metrics":[["Carries",0,1],["Rush yards",0,2],["Rush TD",0,0],["Targets",1,117],["Catches",1,75],["Rec. yards",4,1077],["Rec. TD",0,3]]}},
+  {"rank":12,"name":"Justin Jefferson","position":"WR","team":"MIN","adp":"11.7","playerId":"00-0036322","stats":{"state":"matched","games":17,"teams":["MIN"],"week":18,"opponent":"GB","metrics":[["Carries",1,2],["Rush yards",3,7],["Rush TD",0,0],["Targets",11,141],["Catches",8,84],["Rec. yards",101,1048],["Rec. TD",0,2]]}},
+  {"rank":13,"name":"James Cook III","position":"RB","team":"BUF","adp":"12.6","statsName":"James Cook","playerId":"00-0037248","stats":{"state":"matched","games":17,"teams":["BUF"],"week":18,"opponent":"NYJ","metrics":[["Carries",2,309],["Rush yards",15,1621],["Rush TD",0,12],["Targets",0,40],["Catches",0,33],["Rec. yards",0,291],["Rec. TD",0,2]]}},
+  {"rank":14,"name":"Chase Brown","position":"RB","team":"CIN","adp":"13.4","playerId":"00-0038597","stats":{"state":"matched","games":17,"teams":["CIN"],"week":18,"opponent":"CLE","metrics":[["Carries",13,232],["Rush yards",72,1019],["Rush TD",0,6],["Targets",6,88],["Catches",4,69],["Rec. yards",18,437],["Rec. TD",1,5]]}},
+  {"rank":15,"name":"Rashee Rice","position":"WR","team":"KC","adp":"14.9","playerId":"00-0039067","stats":{"state":"matched","games":8,"teams":["KC"],"week":15,"opponent":"LAC","metrics":[["Carries",0,5],["Rush yards",0,20],["Rush TD",0,1],["Targets",11,78],["Catches",7,53],["Rec. yards",51,571],["Rec. TD",0,5]]}},
+  {"rank":16,"name":"Ashton Jeanty","position":"RB","team":"LV","adp":"15.2","playerId":"00-0040122","stats":{"state":"matched","games":17,"teams":["LV"],"week":18,"opponent":"KC","metrics":[["Carries",26,266],["Rush yards",87,975],["Rush TD",0,5],["Targets",5,73],["Catches",3,55],["Rec. yards",7,346],["Rec. TD",0,5]]}},
+  {"rank":17,"name":"Derrick Henry","position":"RB","team":"BAL","adp":"17.5","playerId":"00-0032764","stats":{"state":"matched","games":17,"teams":["BAL"],"week":18,"opponent":"PIT","metrics":[["Carries",20,307],["Rush yards",126,1595],["Rush TD",0,16],["Targets",1,21],["Catches",0,15],["Rec. yards",0,150],["Rec. TD",0,0]]}},
+  {"rank":18,"name":"A.J. Brown","position":"WR","team":"NE","adp":"18.1","playerId":"00-0035676","stats":{"state":"matched","games":15,"teams":["PHI"],"week":17,"opponent":"BUF","metrics":[["Carries",0,0],["Rush yards",0,0],["Rush TD",0,0],["Targets",7,121],["Catches",5,78],["Rec. yards",68,1003],["Rec. TD",0,7]]}},
+  {"rank":19,"name":"George Pickens","position":"WR","team":"DAL","adp":"19.4","playerId":"00-0037247","stats":{"state":"matched","games":17,"teams":["DAL"],"week":18,"opponent":"NYG","metrics":[["Carries",0,0],["Rush yards",0,0],["Rush TD",0,0],["Targets",3,137],["Catches",1,93],["Rec. yards",9,1429],["Rec. TD",0,9]]}},
+  {"rank":20,"name":"Saquon Barkley","position":"RB","team":"PHI","adp":"20.0","playerId":"00-0034844","stats":{"state":"matched","games":16,"teams":["PHI"],"week":17,"opponent":"BUF","metrics":[["Carries",19,280],["Rush yards",68,1140],["Rush TD",0,7],["Targets",0,50],["Catches",0,37],["Rec. yards",0,273],["Rec. TD",0,2]]}},
+  {"rank":21,"name":"Chris Olave","position":"WR","team":"NO","adp":"20.5","playerId":"00-0037239","stats":{"state":"matched","games":16,"teams":["NO"],"week":17,"opponent":"TEN","metrics":[["Carries",0,1],["Rush yards",0,-3],["Rush TD",0,0],["Targets",11,156],["Catches",8,100],["Rec. yards",119,1163],["Rec. TD",1,9]]}},
+  {"rank":22,"name":"Nico Collins","position":"WR","team":"HOU","adp":"21.5","playerId":"00-0036554","stats":{"state":"matched","games":15,"teams":["HOU"],"week":17,"opponent":"LAC","metrics":[["Carries",0,2],["Rush yards",0,15],["Rush TD",0,1],["Targets",4,120],["Catches",3,71],["Rec. yards",57,1117],["Rec. TD",0,6]]}},
+  {"rank":23,"name":"Kenneth Walker","position":"RB","team":"KC","adp":"22.3","statsName":"Kenneth Walker III","playerId":"00-0038134","stats":{"state":"matched","games":17,"teams":["SEA"],"week":18,"opponent":"SF","metrics":[["Carries",16,221],["Rush yards",97,1027],["Rush TD",0,5],["Targets",4,36],["Catches",4,31],["Rec. yards",36,282],["Rec. TD",0,0]]}},
+  {"rank":24,"name":"Omarion Hampton","position":"RB","team":"LAC","adp":"22.6","playerId":"00-0040666","stats":{"state":"matched","games":9,"teams":["LAC"],"week":17,"opponent":"HOU","metrics":[["Carries",14,124],["Rush yards",29,545],["Rush TD",1,4],["Targets",8,35],["Catches",8,32],["Rec. yards",31,192],["Rec. TD",0,1]]}},
+  {"rank":25,"name":"Zay Flowers","position":"WR","team":"BAL","adp":"24.9","playerId":"00-0039064","stats":{"state":"matched","games":17,"teams":["BAL"],"week":18,"opponent":"PIT","metrics":[["Carries",0,10],["Rush yards",0,62],["Rush TD",0,1],["Targets",6,118],["Catches",4,86],["Rec. yards",138,1211],["Rec. TD",2,5]]}},
+  {"rank":26,"name":"Garrett Wilson","position":"WR","team":"NYJ","adp":"26.1","playerId":"00-0037740","stats":{"state":"matched","games":7,"teams":["NYJ"],"week":10,"opponent":"CLE","metrics":[["Carries",0,0],["Rush yards",0,0],["Rush TD",0,0],["Targets",3,59],["Catches",0,36],["Rec. yards",0,395],["Rec. TD",0,4]]}},
+  {"rank":27,"name":"Malik Nabers","position":"WR","team":"NYG","adp":"27.3","playerId":"00-0039337","stats":{"state":"matched","games":4,"teams":["NYG"],"week":4,"opponent":"LAC","metrics":[["Carries",0,0],["Rush yards",0,0],["Rush TD",0,0],["Targets",3,35],["Catches",2,18],["Rec. yards",20,271],["Rec. TD",0,2]]}},
+  {"rank":28,"name":"Jeremiyah Love","position":"RB","team":"ARI","adp":"28.7","playerId":"00-0041027","stats":{"state":"no-games"}},
+  {"rank":29,"name":"Trey McBride","position":"TE","team":"ARI","adp":"28.7","playerId":"00-0037744","stats":{"state":"matched","games":17,"teams":["ARI"],"week":18,"opponent":"LAR","metrics":[["Targets",8,169],["Catches",7,126],["Rec. yards",65,1239],["Rec. TD",0,11]]}},
+  {"rank":30,"name":"DeVonta Smith","position":"WR","team":"PHI","adp":"29.3","playerId":"00-0036912","stats":{"state":"matched","games":17,"teams":["PHI"],"week":18,"opponent":"WAS","metrics":[["Carries",0,0],["Rush yards",0,0],["Rush TD",0,0],["Targets",4,113],["Catches",3,77],["Rec. yards",52,1008],["Rec. TD",0,4]]}},
+  {"rank":31,"name":"Josh Jacobs","position":"RB","team":"GB","adp":"31.1","playerId":"00-0035700","stats":{"state":"matched","games":15,"teams":["GB"],"week":17,"opponent":"BAL","metrics":[["Carries",4,234],["Rush yards",3,929],["Rush TD",0,13],["Targets",1,44],["Catches",1,36],["Rec. yards",0,282],["Rec. TD",0,1]]}},
+  {"rank":32,"name":"Kyren Williams","position":"RB","team":"LAR","adp":"31.3","playerId":"00-0037840","stats":{"state":"matched","games":17,"teams":["LAR"],"week":18,"opponent":"ARI","metrics":[["Carries",12,259],["Rush yards",60,1252],["Rush TD",0,10],["Targets",5,50],["Catches",3,36],["Rec. yards",21,281],["Rec. TD",0,3]]}},
+  {"rank":33,"name":"Tetairoa McMillan","position":"WR","team":"CAR","adp":"33.4","playerId":"00-0040124","stats":{"state":"matched","games":17,"teams":["CAR"],"week":18,"opponent":"TB","metrics":[["Carries",0,0],["Rush yards",0,0],["Rush TD",0,0],["Targets",6,122],["Catches",4,70],["Rec. yards",85,1014],["Rec. TD",0,7]]}},
+  {"rank":34,"name":"Josh Allen","position":"QB","team":"BUF","adp":"33.5","playerId":"00-0034857","stats":{"state":"matched","games":16,"teams":["BUF"],"week":17,"opponent":"PHI","metrics":[["Completions",23,319],["Pass attempts",35,460],["Pass yards",262,3668],["Pass TD",0,25],["Pass INT",0,10],["Carries",7,112],["Rush yards",27,579],["Rush TD",2,14]]}},
+  {"rank":35,"name":"Breece Hall","position":"RB","team":"NYJ","adp":"34.0","playerId":"00-0038120","stats":{"state":"matched","games":16,"teams":["NYJ"],"week":17,"opponent":"NE","metrics":[["Carries",14,243],["Rush yards",111,1065],["Rush TD",1,4],["Targets",3,48],["Catches",2,36],["Rec. yards",18,350],["Rec. TD",0,1]]}},
+  {"rank":36,"name":"Cam Skattebo","position":"RB","team":"NYG","adp":"34.8","playerId":"00-0040715","stats":{"state":"matched","games":8,"teams":["NYG"],"week":8,"opponent":"PHI","metrics":[["Carries",3,101],["Rush yards",12,410],["Rush TD",0,5],["Targets",2,32],["Catches",1,24],["Rec. yards",18,207],["Rec. TD",1,2]]}},
+  {"rank":37,"name":"Brock Bowers","position":"TE","team":"LV","adp":"35.8","playerId":"00-0039338","stats":{"state":"matched","games":12,"teams":["LV"],"week":16,"opponent":"HOU","metrics":[["Targets",5,86],["Catches",5,64],["Rec. yards",33,680],["Rec. TD",1,7]]}},
+  {"rank":38,"name":"Tee Higgins","position":"WR","team":"CIN","adp":"36.1","playerId":"00-0036410","stats":{"state":"matched","games":15,"teams":["CIN"],"week":18,"opponent":"CLE","metrics":[["Carries",0,0],["Rush yards",0,0],["Rush TD",0,0],["Targets",9,98],["Catches",6,59],["Rec. yards",67,846],["Rec. TD",1,11]]}},
+  {"rank":39,"name":"Javonte Williams","position":"RB","team":"DAL","adp":"36.7","playerId":"00-0036997","stats":{"state":"matched","games":16,"teams":["DAL"],"week":17,"opponent":"WAS","metrics":[["Carries",13,252],["Rush yards",54,1201],["Rush TD",1,11],["Targets",2,51],["Catches",0,35],["Rec. yards",0,137],["Rec. TD",0,2]]}},
+  {"rank":40,"name":"Emeka Egbuka","position":"WR","team":"TB","adp":"37.0","playerId":"00-0040129","stats":{"state":"matched","games":17,"teams":["TB"],"week":18,"opponent":"CAR","metrics":[["Carries",0,2],["Rush yards",0,9],["Rush TD",0,0],["Targets",3,127],["Catches",1,63],["Rec. yards",8,938],["Rec. TD",0,6]]}},
+  {"rank":41,"name":"Ladd McConkey","position":"WR","team":"LAC","adp":"37.5","playerId":"00-0039915","stats":{"state":"matched","games":16,"teams":["LAC"],"week":17,"opponent":"HOU","metrics":[["Carries",0,0],["Rush yards",0,0],["Rush TD",0,0],["Targets",2,106],["Catches",1,66],["Rec. yards",31,789],["Rec. TD",0,6]]}},
+  {"rank":42,"name":"Travis Etienne Jr.","position":"RB","team":"NO","adp":"41.2","statsName":"Travis Etienne","playerId":"00-0036973","stats":{"state":"matched","games":17,"teams":["JAX"],"week":18,"opponent":"TEN","metrics":[["Carries",14,260],["Rush yards",32,1107],["Rush TD",0,7],["Targets",1,52],["Catches",1,36],["Rec. yards",6,292],["Rec. TD",0,6]]}},
+  {"rank":43,"name":"Davante Adams","position":"WR","team":"LAR","adp":"41.5","playerId":"00-0031381","stats":{"state":"matched","games":14,"teams":["LAR"],"week":15,"opponent":"DET","metrics":[["Carries",0,0],["Rush yards",0,0],["Rush TD",0,0],["Targets",9,114],["Catches",4,60],["Rec. yards",71,789],["Rec. TD",0,14]]}},
+  {"rank":44,"name":"Jameson Williams","position":"WR","team":"DET","adp":"43.9","playerId":"00-0037240","stats":{"state":"matched","games":17,"teams":["DET"],"week":18,"opponent":"CHI","metrics":[["Carries",0,6],["Rush yards",0,12],["Rush TD",0,0],["Targets",8,102],["Catches",6,65],["Rec. yards",74,1117],["Rec. TD",0,7]]}},
+  {"rank":45,"name":"Bucky Irving","position":"RB","team":"TB","adp":"45.7","playerId":"00-0039361","stats":{"state":"matched","games":10,"teams":["TB"],"week":18,"opponent":"CAR","metrics":[["Carries",26,173],["Rush yards",85,588],["Rush TD",0,1],["Targets",2,35],["Catches",1,30],["Rec. yards",13,277],["Rec. TD",0,3]]}},
+  {"rank":46,"name":"D'Andre Swift","position":"RB","team":"CHI","adp":"45.9","playerId":"00-0036275","stats":{"state":"matched","games":16,"teams":["CHI"],"week":18,"opponent":"DET","metrics":[["Carries",10,223],["Rush yards",40,1087],["Rush TD",0,9],["Targets",2,48],["Catches",1,34],["Rec. yards",8,299],["Rec. TD",0,1]]}},
+  {"rank":47,"name":"Jaylen Waddle","position":"WR","team":"DEN","adp":"46.1","playerId":"00-0036613","stats":{"state":"matched","games":16,"teams":["MIA"],"week":17,"opponent":"TB","metrics":[["Carries",1,2],["Rush yards",7,28],["Rush TD",0,0],["Targets",1,100],["Catches",0,64],["Rec. yards",0,910],["Rec. TD",0,6]]}},
+  {"rank":48,"name":"Terry McLaurin","position":"WR","team":"WAS","adp":"46.5","playerId":"00-0035659","stats":{"state":"matched","games":10,"teams":["WAS"],"week":18,"opponent":"PHI","metrics":[["Carries",0,0],["Rush yards",0,0],["Rush TD",0,0],["Targets",4,60],["Catches",4,38],["Rec. yards",57,582],["Rec. TD",0,3]]}},
+  {"rank":49,"name":"DJ Moore","position":"WR","team":"BUF","adp":"49.4","playerId":"00-0034827","stats":{"state":"matched","games":17,"teams":["CHI"],"week":18,"opponent":"DET","metrics":[["Carries",0,15],["Rush yards",0,79],["Rush TD",0,1],["Targets",3,85],["Catches",1,50],["Rec. yards",11,682],["Rec. TD",0,6]]}},
+  {"rank":50,"name":"Rome Odunze","position":"WR","team":"CHI","adp":"49.9","playerId":"00-0039919","stats":{"state":"matched","games":12,"teams":["CHI"],"week":13,"opponent":"PHI","metrics":[["Carries",0,0],["Rush yards",0,0],["Rush TD",0,0],["Targets",6,90],["Catches",2,44],["Rec. yards",8,661],["Rec. TD",0,6]]}},
+  {"rank":51,"name":"Quinshon Judkins","position":"RB","team":"CLE","adp":"51.3","playerId":"00-0040784","stats":{"state":"matched","games":14,"teams":["CLE"],"week":16,"opponent":"BUF","metrics":[["Carries",8,230],["Rush yards",22,827],["Rush TD",0,7],["Targets",6,36],["Catches",5,26],["Rec. yards",29,171],["Rec. TD",0,0]]}},
+  {"rank":52,"name":"Drake Maye","position":"QB","team":"NE","adp":"51.6","playerId":"00-0039851","stats":{"state":"matched","games":17,"teams":["NE"],"week":18,"opponent":"MIA","metrics":[["Completions",14,354],["Pass attempts",18,492],["Pass yards",191,4394],["Pass TD",1,31],["Pass INT",0,8],["Carries",5,103],["Rush yards",41,450],["Rush TD",0,4]]}},
+  {"rank":53,"name":"Mike Evans","position":"WR","team":"SF","adp":"53.1","playerId":"00-0031408","stats":{"state":"matched","games":8,"teams":["TB"],"week":18,"opponent":"CAR","metrics":[["Carries",0,0],["Rush yards",0,0],["Rush TD",0,0],["Targets",2,62],["Catches",2,30],["Rec. yards",34,368],["Rec. TD",0,3]]}},
+  {"rank":54,"name":"Bhayshul Tuten","position":"RB","team":"JAX","adp":"53.2","playerId":"00-0040719","stats":{"state":"matched","games":15,"teams":["JAX"],"week":18,"opponent":"TEN","metrics":[["Carries",5,83],["Rush yards",23,307],["Rush TD",1,5],["Targets",0,14],["Catches",0,10],["Rec. yards",0,79],["Rec. TD",0,2]]}},
+  {"rank":55,"name":"Colston Loveland","position":"TE","team":"CHI","adp":"56.7","playerId":"00-0040126","stats":{"state":"matched","games":16,"teams":["CHI"],"week":18,"opponent":"DET","metrics":[["Targets",13,82],["Catches",10,58],["Rec. yards",91,713],["Rec. TD",1,6]]}},
+  {"rank":56,"name":"Lamar Jackson","position":"QB","team":"BAL","adp":"57.0","playerId":"00-0034796","stats":{"state":"matched","games":13,"teams":["BAL"],"week":18,"opponent":"PIT","metrics":[["Completions",11,192],["Pass attempts",18,302],["Pass yards",238,2549],["Pass TD",3,21],["Pass INT",1,7],["Carries",4,67],["Rush yards",9,349],["Rush TD",0,2]]}},
+  {"rank":57,"name":"Joe Burrow","position":"QB","team":"CIN","adp":"57.1","playerId":"00-0036442","stats":{"state":"matched","games":8,"teams":["CIN"],"week":18,"opponent":"CLE","metrics":[["Completions",29,173],["Pass attempts",39,259],["Pass yards",236,1809],["Pass TD",3,17],["Pass INT",1,5],["Carries",2,14],["Rush yards",17,41],["Rush TD",0,0]]}},
+  {"rank":58,"name":"David Montgomery","position":"RB","team":"HOU","adp":"58.1","playerId":"00-0035685","stats":{"state":"matched","games":17,"teams":["DET"],"week":18,"opponent":"CHI","metrics":[["Carries",8,158],["Rush yards",42,716],["Rush TD",0,8],["Targets",1,29],["Catches",1,24],["Rec. yards",13,192],["Rec. TD",0,0]]}},
+  {"rank":59,"name":"Christian Watson","position":"WR","team":"GB","adp":"58.6","playerId":"00-0038124","stats":{"state":"matched","games":10,"teams":["GB"],"week":17,"opponent":"BAL","metrics":[["Carries",0,1],["Rush yards",0,3],["Rush TD",0,0],["Targets",6,55],["Catches",5,35],["Rec. yards",113,611],["Rec. TD",1,6]]}},
+  {"rank":60,"name":"Alec Pierce","position":"WR","team":"IND","adp":"59.4","playerId":"00-0037664","stats":{"state":"matched","games":15,"teams":["IND"],"week":18,"opponent":"HOU","metrics":[["Carries",0,0],["Rush yards",0,0],["Rush TD",0,0],["Targets",7,84],["Catches",4,47],["Rec. yards",132,1003],["Rec. TD",2,6]]}},
+  {"rank":61,"name":"Jaylen Warren","position":"RB","team":"PIT","adp":"60.0","playerId":"00-0037228","stats":{"state":"matched","games":16,"teams":["PIT"],"week":18,"opponent":"BAL","metrics":[["Carries",14,211],["Rush yards",66,958],["Rush TD",0,6],["Targets",5,45],["Catches",5,40],["Rec. yards",33,333],["Rec. TD",0,2]]}},
+  {"rank":62,"name":"TreVeyon Henderson","position":"RB","team":"NE","adp":"60.2","playerId":"00-0040734","stats":{"state":"matched","games":17,"teams":["NE"],"week":18,"opponent":"MIA","metrics":[["Carries",13,180],["Rush yards",53,911],["Rush TD",2,9],["Targets",0,42],["Catches",0,35],["Rec. yards",0,221],["Rec. TD",0,1]]}},
+  {"rank":63,"name":"Luther Burden III","position":"WR","team":"CHI","adp":"60.3","playerId":"00-0040735","stats":{"state":"matched","games":15,"teams":["CHI"],"week":18,"opponent":"DET","metrics":[["Carries",1,6],["Rush yards",10,37],["Rush TD",0,0],["Targets",4,60],["Catches",3,47],["Rec. yards",35,652],["Rec. TD",0,2]]}},
+  {"rank":64,"name":"Courtland Sutton","position":"WR","team":"DEN","adp":"60.5","playerId":"00-0034348","stats":{"state":"matched","games":17,"teams":["DEN"],"week":18,"opponent":"LAC","metrics":[["Carries",0,0],["Rush yards",0,0],["Rush TD",0,0],["Targets",2,124],["Catches",1,74],["Rec. yards",5,1017],["Rec. TD",0,7]]}},
+  {"rank":65,"name":"Tyler Warren","position":"TE","team":"IND","adp":"64.7","playerId":"00-0040128","stats":{"state":"matched","games":17,"teams":["IND"],"week":18,"opponent":"HOU","metrics":[["Targets",8,112],["Catches",5,76],["Rec. yards",26,817],["Rec. TD",0,4]]}},
+  {"rank":66,"name":"DK Metcalf","position":"WR","team":"PIT","adp":"65.0","playerId":"00-0035640","stats":{"state":"matched","games":15,"teams":["PIT"],"week":16,"opponent":"DET","metrics":[["Carries",0,2],["Rush yards",0,12],["Rush TD",0,1],["Targets",9,99],["Catches",4,59],["Rec. yards",42,850],["Rec. TD",0,6]]}},
+  {"rank":67,"name":"Parker Washington","position":"WR","team":"JAX","adp":"65.1","playerId":"00-0038606","stats":{"state":"matched","games":16,"teams":["JAX"],"week":18,"opponent":"TEN","metrics":[["Carries",0,7],["Rush yards",0,0],["Rush TD",0,0],["Targets",9,95],["Catches",5,58],["Rec. yards",87,847],["Rec. TD",1,5]]}},
+  {"rank":68,"name":"Dak Prescott","position":"QB","team":"DAL","adp":"65.5","playerId":"00-0033077","stats":{"state":"matched","games":17,"teams":["DAL"],"week":18,"opponent":"NYG","metrics":[["Completions",7,404],["Pass attempts",11,600],["Pass yards",70,4552],["Pass TD",0,30],["Pass INT",0,10],["Carries",2,53],["Rush yards",-1,177],["Rush TD",0,2]]}},
+  {"rank":69,"name":"Marvin Harrison Jr.","position":"WR","team":"ARI","adp":"66.4","playerId":"00-0039849","stats":{"state":"matched","games":12,"teams":["ARI"],"week":17,"opponent":"CIN","metrics":[["Carries",0,0],["Rush yards",0,0],["Rush TD",0,0],["Targets",1,73],["Catches",0,41],["Rec. yards",0,608],["Rec. TD",0,4]]}},
+  {"rank":70,"name":"Tony Pollard","position":"RB","team":"TEN","adp":"67.5","playerId":"00-0035261","stats":{"state":"matched","games":17,"teams":["TEN"],"week":18,"opponent":"JAX","metrics":[["Carries",14,242],["Rush yards",48,1082],["Rush TD",0,5],["Targets",3,41],["Catches",3,33],["Rec. yards",17,206],["Rec. TD",0,0]]}},
+  {"rank":71,"name":"Rhamondre Stevenson","position":"RB","team":"NE","adp":"70.3","playerId":"00-0036875","stats":{"state":"matched","games":14,"teams":["NE"],"week":18,"opponent":"MIA","metrics":[["Carries",7,130],["Rush yards",131,603],["Rush TD",2,7],["Targets",2,37],["Catches",2,32],["Rec. yards",22,345],["Rec. TD",1,2]]}},
+  {"rank":72,"name":"Brian Thomas Jr.","position":"WR","team":"JAX","adp":"71.9","playerId":"00-0039893","stats":{"state":"matched","games":14,"teams":["JAX"],"week":18,"opponent":"TEN","metrics":[["Carries",0,3],["Rush yards",0,21],["Rush TD",0,1],["Targets",5,91],["Catches",3,48],["Rec. yards",49,707],["Rec. TD",0,2]]}},
+  {"rank":73,"name":"Jayden Daniels","position":"QB","team":"WAS","adp":"73.1","playerId":"00-0039910","stats":{"state":"matched","games":7,"teams":["WAS"],"week":14,"opponent":"MIN","metrics":[["Completions",9,114],["Pass attempts",20,188],["Pass yards",78,1262],["Pass TD",0,8],["Pass INT",1,3],["Carries",4,58],["Rush yards",16,278],["Rush TD",0,2]]}},
+  {"rank":74,"name":"Carnell Tate","position":"WR","team":"TEN","adp":"74.5","playerId":"00-0041438","stats":{"state":"no-games"}},
+  {"rank":75,"name":"Michael Pittman Jr.","position":"WR","team":"PIT","adp":"74.8","statsName":"Michael Pittman","playerId":"00-0036252","stats":{"state":"matched","games":17,"teams":["IND"],"week":18,"opponent":"HOU","metrics":[["Carries",0,0],["Rush yards",0,0],["Rush TD",0,0],["Targets",4,111],["Catches",2,80],["Rec. yards",11,784],["Rec. TD",0,7]]}},
+  {"rank":76,"name":"Chuba Hubbard","position":"RB","team":"CAR","adp":"75.3","playerId":"00-0036555","stats":{"state":"matched","games":15,"teams":["CAR"],"week":18,"opponent":"TB","metrics":[["Carries",5,134],["Rush yards",10,511],["Rush TD",0,1],["Targets",2,39],["Catches",2,30],["Rec. yards",7,223],["Rec. TD",0,3]]}},
+  {"rank":77,"name":"Rico Dowdle","position":"RB","team":"PIT","adp":"75.3","playerId":"00-0036139","stats":{"state":"matched","games":17,"teams":["CAR"],"week":18,"opponent":"TB","metrics":[["Carries",7,236],["Rush yards",10,1076],["Rush TD",0,6],["Targets",2,50],["Catches",2,39],["Rec. yards",20,297],["Rec. TD",0,1]]}},
+  {"rank":78,"name":"Kyle Pitts Sr.","position":"TE","team":"ATL","adp":"76.1","statsName":"Kyle Pitts","playerId":"00-0036970","stats":{"state":"matched","games":17,"teams":["ATL"],"week":18,"opponent":"NO","metrics":[["Targets",9,118],["Catches",6,88],["Rec. yards",58,928],["Rec. TD",0,5]]}},
+  {"rank":79,"name":"Michael Wilson","position":"WR","team":"ARI","adp":"76.6","playerId":"00-0038559","stats":{"state":"matched","games":17,"teams":["ARI"],"week":18,"opponent":"LAR","metrics":[["Carries",0,0],["Rush yards",0,0],["Rush TD",0,0],["Targets",8,126],["Catches",5,78],["Rec. yards",99,1006],["Rec. TD",1,7]]}},
+  {"rank":80,"name":"Matthew Stafford","position":"QB","team":"LAR","adp":"77.3","playerId":"00-0026498","stats":{"state":"matched","games":17,"teams":["LAR"],"week":18,"opponent":"ARI","metrics":[["Completions",25,388],["Pass attempts",40,597],["Pass yards",259,4707],["Pass TD",4,46],["Pass INT",0,8],["Carries",1,29],["Rush yards",3,1],["Rush TD",0,0]]}},
+  {"rank":81,"name":"Harold Fannin Jr.","position":"TE","team":"CLE","adp":"79.2","playerId":"00-0040663","stats":{"state":"matched","games":16,"teams":["CLE"],"week":17,"opponent":"PIT","metrics":[["Targets",2,107],["Catches",2,72],["Rec. yards",30,731],["Rec. TD",1,6]]}},
+  {"rank":82,"name":"Jalen Hurts","position":"QB","team":"PHI","adp":"80.5","playerId":"00-0036389","stats":{"state":"matched","games":16,"teams":["PHI"],"week":17,"opponent":"BUF","metrics":[["Completions",13,294],["Pass attempts",27,454],["Pass yards",110,3224],["Pass TD",1,25],["Pass INT",0,6],["Carries",3,105],["Rush yards",5,421],["Rush TD",0,8]]}},
+  {"rank":83,"name":"Chris Godwin Jr.","position":"WR","team":"TB","adp":"80.9","playerId":"00-0033921","stats":{"state":"matched","games":9,"teams":["TB"],"week":18,"opponent":"CAR","metrics":[["Carries",0,0],["Rush yards",0,0],["Rush TD",0,0],["Targets",1,51],["Catches",1,33],["Rec. yards",8,360],["Rec. TD",0,2]]}},
+  {"rank":84,"name":"Jadarian Price","position":"RB","team":"SEA","adp":"81.1","playerId":"00-0041512","stats":{"state":"no-games"}},
+  {"rank":85,"name":"Josh Downs","position":"WR","team":"IND","adp":"82.0","playerId":"00-0038997","stats":{"state":"matched","games":16,"teams":["IND"],"week":18,"opponent":"HOU","metrics":[["Carries",1,2],["Rush yards",-5,-2],["Rush TD",0,0],["Targets",4,88],["Catches",4,58],["Rec. yards",61,566],["Rec. TD",0,4]]}},
+  {"rank":86,"name":"RJ Harvey","position":"RB","team":"DEN","adp":"82.8","playerId":"00-0040730","stats":{"state":"matched","games":17,"teams":["DEN"],"week":18,"opponent":"LAC","metrics":[["Carries",15,146],["Rush yards",28,540],["Rush TD",0,7],["Targets",4,58],["Catches",1,47],["Rec. yards",5,356],["Rec. TD",0,5]]}},
+  {"rank":87,"name":"Seattle Defense","position":"DST","team":"SEA","adp":"83.1","stats":{"state":"matched","games":17,"teams":["SEA"],"week":18,"opponent":"SF","metrics":[["Sacks",3,47],["Interceptions",1,18],["Fumble recoveries",0,7],["Defensive TD",0,1],["Special-teams TD",0,4]]}},
+  {"rank":88,"name":"Wan'Dale Robinson","position":"WR","team":"TEN","adp":"85.9","playerId":"00-0038117","stats":{"state":"matched","games":16,"teams":["NYG"],"week":17,"opponent":"LV","metrics":[["Carries",0,3],["Rush yards",0,5],["Rush TD",0,0],["Targets",14,140],["Catches",11,92],["Rec. yards",113,1014],["Rec. TD",0,4]]}},
+  {"rank":89,"name":"Denver Defense","position":"DST","team":"DEN","adp":"88.1","stats":{"state":"matched","games":17,"teams":["DEN"],"week":18,"opponent":"LAC","metrics":[["Sacks",4,68],["Interceptions",1,10],["Fumble recoveries",1,4],["Defensive TD",1,1],["Special-teams TD",0,1]]}},
+  {"rank":90,"name":"Brock Purdy","position":"QB","team":"SF","adp":"88.8","playerId":"00-0037834","stats":{"state":"matched","games":9,"teams":["SF"],"week":18,"opponent":"SEA","metrics":[["Completions",19,197],["Pass attempts",27,284],["Pass yards",127,2167],["Pass TD",0,20],["Pass INT",1,10],["Carries",2,33],["Rush yards",21,147],["Rush TD",0,3]]}},
+  {"rank":91,"name":"Caleb Williams","position":"QB","team":"CHI","adp":"88.9","playerId":"00-0039918","stats":{"state":"matched","games":17,"teams":["CHI"],"week":18,"opponent":"DET","metrics":[["Completions",20,330],["Pass attempts",33,568],["Pass yards",212,3942],["Pass TD",2,27],["Pass INT",1,7],["Carries",1,77],["Rush yards",1,388],["Rush TD",0,3]]}},
+  {"rank":92,"name":"Jakobi Meyers","position":"WR","team":"JAX","adp":"88.9","playerId":"00-0034960","stats":{"state":"matched","games":16,"teams":["LV","JAX"],"week":18,"opponent":"TEN","metrics":[["Carries",0,5],["Rush yards",0,13],["Rush TD",0,0],["Targets",6,110],["Catches",5,75],["Rec. yards",44,835],["Rec. TD",0,3]]}},
+  {"rank":93,"name":"Kenny Gainwell","position":"RB","team":"TB","adp":"90.0","playerId":"00-0036919","stats":{"state":"matched","games":17,"teams":["PIT"],"week":18,"opponent":"BAL","metrics":[["Carries",5,114],["Rush yards",10,537],["Rush TD",1,5],["Targets",9,85],["Catches",8,73],["Rec. yards",64,486],["Rec. TD",0,3]]}},
+  {"rank":94,"name":"Sam LaPorta","position":"TE","team":"DET","adp":"90.6","playerId":"00-0039065","stats":{"state":"matched","games":9,"teams":["DET"],"week":10,"opponent":"WAS","metrics":[["Targets",5,49],["Catches",5,40],["Rec. yards",53,489],["Rec. TD",0,3]]}},
+  {"rank":95,"name":"Stefon Diggs","position":"WR","team":"WAS","adp":"91.5","playerId":"00-0031588","stats":{"state":"matched","games":17,"teams":["NE"],"week":18,"opponent":"MIA","metrics":[["Carries",0,0],["Rush yards",0,0],["Rush TD",0,0],["Targets",3,102],["Catches",3,85],["Rec. yards",43,1013],["Rec. TD",0,4]]}},
+  {"rank":96,"name":"Trevor Lawrence","position":"QB","team":"JAX","adp":"92.7","playerId":"00-0036971","stats":{"state":"matched","games":17,"teams":["JAX"],"week":18,"opponent":"TEN","metrics":[["Completions",22,341],["Pass attempts",30,560],["Pass yards",255,4007],["Pass TD",3,29],["Pass INT",0,12],["Carries",2,82],["Rush yards",11,359],["Rush TD",0,9]]}},
+  {"rank":97,"name":"Quentin Johnston","position":"WR","team":"LAC","adp":"93.3","playerId":"00-0038544","stats":{"state":"matched","games":13,"teams":["LAC"],"week":17,"opponent":"HOU","metrics":[["Carries",0,2],["Rush yards",0,7],["Rush TD",0,0],["Targets",8,84],["Catches",5,51],["Rec. yards",98,735],["Rec. TD",0,8]]}},
+  {"rank":98,"name":"J.K. Dobbins","position":"RB","team":"DEN","adp":"94.4","playerId":"00-0036158","stats":{"state":"matched","games":10,"teams":["DEN"],"week":10,"opponent":"LV","metrics":[["Carries",18,153],["Rush yards",77,772],["Rush TD",0,4],["Targets",1,14],["Catches",1,11],["Rec. yards",7,37],["Rec. TD",0,0]]}},
+  {"rank":99,"name":"Jayden Reed","position":"WR","team":"GB","adp":"94.6","playerId":"00-0039146","stats":{"state":"matched","games":5,"teams":["GB"],"week":17,"opponent":"BAL","metrics":[["Carries",0,3],["Rush yards",0,28],["Rush TD",0,0],["Targets",4,22],["Catches",4,19],["Rec. yards",41,207],["Rec. TD",0,1]]}},
+  {"rank":100,"name":"Houston Defense","position":"DST","team":"HOU","adp":"97.3","stats":{"state":"matched","games":17,"teams":["HOU"],"week":18,"opponent":"IND","metrics":[["Sacks",1,47],["Interceptions",1,19],["Fumble recoveries",2,10],["Defensive TD",0,1],["Special-teams TD",0,0]]}},
+  {"rank":101,"name":"Jordan Addison","position":"WR","team":"MIN","adp":"98.1","playerId":"00-0038994","stats":{"state":"matched","games":14,"teams":["MIN"],"week":18,"opponent":"GB","metrics":[["Carries",0,2],["Rush yards",0,81],["Rush TD",0,1],["Targets",3,79],["Catches",1,42],["Rec. yards",8,610],["Rec. TD",0,3]]}},
+  {"rank":102,"name":"Keon Coleman","position":"WR","team":"BUF","adp":"98.6","playerId":"00-0039901","stats":{"state":"matched","games":12,"teams":["BUF"],"week":18,"opponent":"NYJ","metrics":[["Carries",0,0],["Rush yards",0,0],["Rush TD",0,0],["Targets",4,59],["Catches",2,38],["Rec. yards",49,404],["Rec. TD",0,4]]}},
+  {"rank":103,"name":"Aaron Jones Sr.","position":"RB","team":"MIN","adp":"100.3","statsName":"Aaron Jones","playerId":"00-0033293","stats":{"state":"matched","games":12,"teams":["MIN"],"week":17,"opponent":"DET","metrics":[["Carries",18,132],["Rush yards",53,548],["Rush TD",1,2],["Targets",4,41],["Catches",3,28],["Rec. yards",10,199],["Rec. TD",0,1]]}},
+  {"rank":104,"name":"Jared Goff","position":"QB","team":"DET","adp":"100.6","playerId":"00-0033106","stats":{"state":"matched","games":17,"teams":["DET"],"week":18,"opponent":"CHI","metrics":[["Completions",27,393],["Pass attempts",42,578],["Pass yards",331,4564],["Pass TD",1,34],["Pass INT",1,8],["Carries",0,19],["Rush yards",0,45],["Rush TD",0,0]]}},
+  {"rank":105,"name":"Khalil Shakir","position":"WR","team":"BUF","adp":"101.1","playerId":"00-0037261","stats":{"state":"matched","games":16,"teams":["BUF"],"week":17,"opponent":"PHI","metrics":[["Carries",0,1],["Rush yards",0,5],["Rush TD",0,0],["Targets",7,95],["Catches",6,72],["Rec. yards",35,719],["Rec. TD",0,4]]}},
+  {"rank":106,"name":"Patrick Mahomes","position":"QB","team":"KC","adp":"101.3","playerId":"00-0033873","stats":{"state":"matched","games":14,"teams":["KC"],"week":15,"opponent":"LAC","metrics":[["Completions",16,315],["Pass attempts",28,502],["Pass yards",189,3587],["Pass TD",0,22],["Pass INT",1,11],["Carries",2,64],["Rush yards",15,422],["Rush TD",1,5]]}},
+  {"rank":107,"name":"Tucker Kraft","position":"TE","team":"GB","adp":"104.0","playerId":"00-0038996","stats":{"state":"matched","games":8,"teams":["GB"],"week":9,"opponent":"CAR","metrics":[["Targets",3,44],["Catches",2,32],["Rec. yards",20,489],["Rec. TD",0,6]]}},
+  {"rank":108,"name":"Jonathon Brooks","position":"RB","team":"CAR","adp":"105.4","playerId":"00-0039344","stats":{"state":"no-games"}},
+  {"rank":109,"name":"Justin Herbert","position":"QB","team":"LAC","adp":"106.2","playerId":"00-0036355","stats":{"state":"matched","games":16,"teams":["LAC"],"week":17,"opponent":"HOU","metrics":[["Completions",21,340],["Pass attempts",32,512],["Pass yards",236,3727],["Pass TD",1,26],["Pass INT",1,13],["Carries",6,83],["Rush yards",37,498],["Rush TD",0,2]]}},
+  {"rank":110,"name":"Xavier Worthy","position":"WR","team":"KC","adp":"106.8","playerId":"00-0039894","stats":{"state":"matched","games":14,"teams":["KC"],"week":17,"opponent":"DEN","metrics":[["Carries",1,11],["Rush yards",1,87],["Rush TD",0,0],["Targets",3,73],["Catches",0,42],["Rec. yards",0,532],["Rec. TD",0,1]]}},
+  {"rank":111,"name":"Jordyn Tyson","position":"WR","team":"NO","adp":"107.3","playerId":"00-0041029","stats":{"state":"no-games"}},
+  {"rank":112,"name":"Rachaad White","position":"RB","team":"WAS","adp":"107.7","playerId":"00-0037256","stats":{"state":"matched","games":17,"teams":["TB"],"week":18,"opponent":"CAR","metrics":[["Carries",7,132],["Rush yards",23,572],["Rush TD",0,4],["Targets",2,45],["Catches",2,40],["Rec. yards",18,218],["Rec. TD",0,0]]}},
+  {"rank":113,"name":"Matthew Golden","position":"WR","team":"GB","adp":"107.8","playerId":"00-0040667","stats":{"state":"matched","games":14,"teams":["GB"],"week":18,"opponent":"MIN","metrics":[["Carries",0,10],["Rush yards",0,49],["Rush TD",0,0],["Targets",3,44],["Catches",1,29],["Rec. yards",8,361],["Rec. TD",0,0]]}},
+  {"rank":114,"name":"Dallas Goedert","position":"TE","team":"PHI","adp":"108.2","playerId":"00-0034351","stats":{"state":"matched","games":15,"teams":["PHI"],"week":17,"opponent":"BUF","metrics":[["Targets",6,82],["Catches",3,60],["Rec. yards",8,591],["Rec. TD",1,11]]}},
+  {"rank":115,"name":"LA Rams Defense","position":"DST","team":"LAR","adp":"108.2","stats":{"state":"matched","games":17,"teams":["LAR"],"week":18,"opponent":"ARI","metrics":[["Sacks",6,47],["Interceptions",1,16],["Fumble recoveries",1,9],["Defensive TD",0,1],["Special-teams TD",0,1]]}},
+  {"rank":116,"name":"Minnesota Defense","position":"DST","team":"MIN","adp":"108.6","stats":{"state":"matched","games":17,"teams":["MIN"],"week":18,"opponent":"GB","metrics":[["Sacks",4,49],["Interceptions",0,8],["Fumble recoveries",0,13],["Defensive TD",0,1],["Special-teams TD",0,0]]}}
+]
+</script>
 <script>
-const rankingMethod = document.querySelector("#ranking-method");
-const methodDescription = document.querySelector("#method-description");
-const methodDescriptions = {
-  adp: methodDescription.textContent,
-  ecr: "Expert consensus combines rankings from several analysts. Compare it with ADP to spot players experts value more than the draft market does.",
-  points: "Projected fantasy points estimates how much each player could score under your league’s rules. Scoring bonuses can change the order.",
-  vorp: "Value over replacement compares a player’s projected points with a readily available player at the same position. It helps compare value across positions.",
-  vona: "Value over next available compares a player with the best alternative expected to remain at your next pick. It shows the cost of waiting.",
-  tiers: "Tier-based rankings group players of similar value. The last player in a strong tier may be worth taking before a deeper position.",
-  risk: "Risk-adjusted rankings weigh a player’s floor, ceiling, and uncertainty. The order can favor dependable production or upside.",
-  roster: "Roster-adjusted rankings weigh players against your open lineup spots and team strategy. The order can shift after each pick.",
-  simulation: "Simulation-based rankings play out many possible drafts to compare the rosters you could build after each choice.",
-  auction: "Auction values estimate how much of your budget a player is worth. Values can shift as teams spend and the player pool shrinks."
-};
-
-function updateMethodDescription() {
-  methodDescription.textContent = methodDescriptions[rankingMethod.value];
-}
-
-rankingMethod.addEventListener("change", updateMethodDescription);
-updateMethodDescription();
-
-const teamFilter = document.querySelector("#ranking-team");
-const positionFilter = document.querySelector("#ranking-position");
-const samplePlayers = [...document.querySelectorAll("tbody tr[data-team]")];
-const filterStatus = document.querySelector("#no-sample-matches");
-
-const statsPrompt = document.querySelector("#stats-prompt");
-const statsContent = document.querySelector("#stats-content");
-const statsPlayer = document.querySelector("#stats-player");
-const statsContext = document.querySelector("#stats-context");
-const statsLatest = document.querySelector("#stats-latest");
-const statsRows = document.querySelector("#stats-rows");
-const selectionLabel = document.querySelector("#selected-player");
-const confirmHint = document.querySelector("#confirm-hint");
-const confirmPick = document.querySelector("#confirm-pick");
-const selectionDetail = document.querySelector(".selection-detail");
-const pickDetails = document.querySelector("#pick-details");
-
-let selectedRow = null;
-let recordedRow = null;
-
-// 2025 regular season and latest regular-season game, from the nflverse stats_player release.
-const playerStats = {
-  "gibbs": { games: 17, week: 18, opponent: "CHI",
-    metrics: [
-      ["Carries", 19, 243], ["Rush yards", 80, 1223], ["Rush TD", 0, 13],
-      ["Targets", 5, 94], ["Catches", 3, 77], ["Rec. yards", 33, 616], ["Rec. TD", 1, 5]
-    ]
-  },
-  "robinson": { games: 17, week: 18, opponent: "NO",
-    metrics: [
-      ["Carries", 15, 287], ["Rush yards", 33, 1478], ["Rush TD", 0, 7],
-      ["Targets", 3, 103], ["Catches", 3, 79], ["Rec. yards", 10, 820], ["Rec. TD", 0, 4]
-    ]
-  },
-  "nacua": { games: 16, week: 18, opponent: "ARI",
-    metrics: [
-      ["Carries", 2, 10], ["Rush yards", 24, 105], ["Rush TD", 0, 1],
-      ["Targets", 11, 166], ["Catches", 10, 129], ["Rec. yards", 76, 1715], ["Rec. TD", 1, 10]
-    ]
-  },
-  "chase": { games: 16, week: 18, opponent: "CLE",
-    metrics: [
-      ["Carries", 0, 3], ["Rush yards", 0, 14], ["Rush TD", 0, 0],
-      ["Targets", 10, 185], ["Catches", 8, 125], ["Rec. yards", 96, 1412], ["Rec. TD", 1, 8]
-    ]
-  },
-  "smith-njigba": { games: 17, week: 18, opponent: "SF",
-    metrics: [
-      ["Carries", 0, 7], ["Rush yards", 0, 36], ["Rush TD", 0, 0],
-      ["Targets", 8, 163], ["Catches", 6, 119], ["Rec. yards", 84, 1793], ["Rec. TD", 0, 10]
-    ]
-  },
-};
-
 const positionDetails = {
+  qb: { scoring: "QBs earn 5 points per passing touchdown and lose 1 point per interception." },
+  te: { scoring: "TEs earn 1 point per catch and 0.25 per target." },
+  dst: { scoring: "Defense and special-teams scoring includes sacks, interceptions, safeties, touchdowns, fumble recoveries, and points-allowed tiers." },
   rb: { scoring: "RBs earn 0.25 points per carry and 0.5 per catch." },
   wr: { scoring: "WRs earn 1 point per catch and 0.25 per target." }
 };
 const playerDetails = {
-  gibbs: {
-    shortName: "Gibbs", reference: "robinson",
+  1: {
+    shortName: "Gibbs", reference: 2,
     judgment: "Give Gibbs the edge for receiving upside alongside rushing value. Prefer Bijan if you prioritize projected carry volume.",
     workload: "Gibbs can score through both carries and catches. A smaller carry share would reduce the rushing bonus.",
     nextTurn: "Start with an RB anchor and reassess WR and TE at 24–25."
   },
-  robinson: {
-    shortName: "Bijan", reference: "gibbs",
+  2: {
+    shortName: "Bijan", reference: 1,
     judgment: "Prioritize projected carry volume to take advantage of the league’s per-carry bonus.",
     workload: "A large share of Atlanta’s carries would support his scoring floor. Fewer touches than projected would erode that edge.",
     nextTurn: "Start with an RB anchor and reassess receivers and tight ends at 24–25."
   },
-  nacua: {
-    shortName: "Nacua", reference: "chase",
+  3: {
+    shortName: "Nacua", reference: 4,
     judgment: "Favor his projected target volume and fit with the target bonus.",
     workload: "A large target share would create points on targets and catches. A drop in targets would reduce both sources.",
     nextTurn: "Start with a WR anchor. If you need an RB at 24–25, the watchlist treats Kenneth Walker as a toss-up."
   },
-  chase: {
-    shortName: "Chase", reference: "smith-njigba",
+  4: {
+    shortName: "Chase", reference: 5,
     judgment: "Favor a receiver with projected target volume and touchdown upside.",
     workload: "Targets can support weekly scoring, while touchdown swings add uncertainty to the ceiling.",
     nextTurn: "Start with a WR anchor and reassess RB depth and Trey McBride’s availability at 24–25."
   },
-  "smith-njigba": {
-    shortName: "Smith-Njigba", reference: "chase",
+  5: {
+    shortName: "Smith-Njigba", reference: 4,
     judgment: "Favor reception volume as a way to score through both catches and targets.",
     workload: "Consistent targets would support his outlook. A smaller share of Seattle’s passes would reduce those opportunities.",
     nextTurn: "Start at WR and compare the remaining RB and TE options at 24–25."
@@ -440,34 +479,40 @@ const playerDetails = {
 };
 
 function renderPickDetails(row, alternative) {
-  const player = playerDetails[row.dataset.player];
-  const position = positionDetails[row.dataset.position];
-  const name = row.querySelector(".player").textContent;
-  const adp = row.cells[2].textContent;
-
-  const comparisonRow = alternative ?? samplePlayers.find((sample) => sample.dataset.player === player.reference);
-  const comparison = playerDetails[comparisonRow.dataset.player];
-  const shortName = player.shortName;
-  const comparisonName = comparison.shortName;
-  const comparisonAdp = comparisonRow.cells[2].textContent;
-  const gap = Math.abs(Number(adp) - Number(comparisonAdp)).toFixed(1);
-  const comparisonHeading = row.classList.contains("lead")
-    ? `Why ${shortName} over ${comparisonName}?`
-    : `${shortName} vs. ${comparisonName}`;
-  const heading = alternative ? comparisonHeading : `Why ${name}?`;
-  const referenceNote = comparisonRow === recordedRow
-    ? ` ${comparisonName} has already been drafted.`
-    : comparisonRow.hidden ? ` ${comparisonName} is outside these filters.` : "";
-  const marketComparison = `${shortName} ${adp} and ${comparisonName} ${comparisonAdp} are ${gap} ADP apart.${referenceNote}`;
-  const sections = [
-    [heading, [["Fact", marketComparison], ["Judgment", player.judgment]]],
-    ["Scoring fit", [["Fact", position.scoring]]],
-    ["Workload and risk", [["Projection", player.workload]]],
-    ["Roster impact and cost of waiting", [
-      ["Judgment", player.nextTurn],
-      ["Projection", "The opening RB and WR tier is likely gone by the turn."]
-    ]]
-  ];
+  const player = playerFor(row);
+  const analysis = playerDetails[player.rank];
+  const shortName = analysis?.shortName ?? player.name;
+  const comparison = alternative ? playerFor(alternative) : playersByRank.get(analysis?.reference);
+  let heading = `Why ${player.name}?`;
+  const reasons = [];
+  if (comparison) {
+    const comparisonName = playerDetails[comparison.rank]?.shortName ?? comparison.name;
+    const gap = Math.abs(Number(player.adp) - Number(comparison.adp)).toFixed(1);
+    const referenceNote = alternative ? "" : comparison.rank === recordedRank
+      ? ` ${comparisonName} has already been drafted.`
+      : ` ${comparisonName} is outside these filters.`;
+    reasons.push(["Fact", `${shortName} ${player.adp} and ${comparisonName} ${comparison.adp} are ${gap} ADP apart.${referenceNote}`]);
+    if (alternative) {
+      heading = row.classList.contains("lead") ? `Why ${shortName} over ${comparisonName}?` : `${shortName} vs. ${comparisonName}`;
+    }
+  }
+  const sections = [];
+  if (analysis) {
+    reasons.push(["Judgment", analysis.judgment]);
+  }
+  if (reasons.length) {
+    sections.push([heading, reasons]);
+  }
+  sections.push(["Scoring fit", [["Fact", positionDetails[player.position.toLowerCase()].scoring]]]);
+  if (analysis) {
+    sections.push(
+      ["Workload and risk", [["Projection", analysis.workload]]],
+      ["Roster impact and cost of waiting", [
+        ["Judgment", analysis.nextTurn],
+        ["Projection", "The opening RB and WR tier is likely gone by the turn."]
+      ]]
+    );
+  }
 
   pickDetails.replaceChildren(...sections.map(([heading, entries]) => {
     const group = document.createElement("div");
@@ -486,10 +531,108 @@ function renderPickDetails(row, alternative) {
   }));
 }
 
+const players = JSON.parse(document.querySelector("#player-pool").textContent);
+const playersByRank = new Map(players.map((player) => [player.rank, player]));
+const rowReasons = {
+  1: ["Judgment", "Prefer the two-way scoring profile"],
+  2: ["Projection", "High carry volume for the rushing bonus"],
+  3: ["Projection", "High target volume for receiving bonuses"],
+  4: ["Projection", "Strong touchdown and target upside"],
+  5: ["Projection", "Reception and target volume"]
+};
+
+const teamFilter = document.querySelector("#ranking-team");
+const positionFilter = document.querySelector("#ranking-position");
+const filterStatus = document.querySelector("#no-sample-matches");
+const clearFilters = document.querySelector("#clear-filters");
+const resultCount = document.querySelector("#result-count");
+const rowContainer = document.querySelector("#player-rows");
+const playerBoard = document.querySelector(".player-board");
+const listArea = document.querySelector(".table-wrap");
+const listHeader = document.querySelector(".rankings-table thead th");
+const footer = document.querySelector(".board-footer");
+
+const statsPrompt = document.querySelector("#stats-prompt");
+const statsContent = document.querySelector("#stats-content");
+const statsPlayer = document.querySelector("#stats-player");
+const statsContext = document.querySelector("#stats-context");
+const statsTable = document.querySelector("#stats-table");
+const statsMessage = document.querySelector("#stats-message");
+const statsLatest = document.querySelector("#stats-latest");
+const statsRows = document.querySelector("#stats-rows");
+const selectionLabel = document.querySelector("#selected-player");
+const confirmHint = document.querySelector("#confirm-hint");
+const confirmPick = document.querySelector("#confirm-pick");
+const selectionDetail = document.querySelector(".selection-detail");
+const pickDetails = document.querySelector("#pick-details");
+
+let selectedRow = null;
+let activeRow = null;
+let recordedRank = null;
+let visibleRows = [];
+
+function playerFor(row) {
+  return playersByRank.get(Number(row.dataset.rank));
+}
+
+function makeRow(player) {
+  const row = document.createElement("tr");
+  row.className = "player-row";
+  row.tabIndex = -1;
+  row.dataset.rank = player.rank;
+  const rank = row.insertCell();
+  rank.className = "rank";
+  rank.textContent = player.rank;
+  const identity = row.insertCell();
+  const name = document.createElement("span");
+  name.className = "player";
+  name.textContent = player.name;
+  const preferred = document.createElement("span");
+  preferred.className = "preferred-tag";
+  preferred.textContent = "Preferred";
+  preferred.hidden = true;
+  identity.append(name, `${player.position} · ${player.team}`, preferred);
+  row.insertCell().textContent = player.adp;
+  const reason = row.insertCell();
+  const authored = rowReasons[player.rank];
+  if (authored) {
+    const [type, description] = authored;
+    const tag = document.createElement("span");
+    tag.className = `evidence ${type.toLowerCase()}`;
+    tag.textContent = type;
+    reason.append(tag, description);
+  } else {
+    const dash = document.createElement("span");
+    dash.className = "muted";
+    dash.textContent = "—";
+    dash.setAttribute("aria-label", "No authored reason");
+    reason.append(dash);
+  }
+  return row;
+}
+
+const playerRows = players.map(makeRow);
+rowContainer.append(...playerRows);
+
 function renderStats(row) {
-  const stats = playerStats[row.dataset.player];
-  statsPlayer.textContent = row.querySelector(".player").textContent;
-  statsContext.textContent = `2025 regular season · ${stats.games} games`;
+  const player = playerFor(row);
+  const stats = player.stats;
+  const hasStats = stats.state === "matched";
+  statsPlayer.textContent = player.name;
+  statsTable.hidden = !hasStats;
+  statsMessage.hidden = hasStats;
+  if (!hasStats) {
+    statsContext.textContent = "2025 regular season";
+    statsMessage.textContent = stats.state === "no-games"
+      ? "No 2025 regular-season games"
+      : "Stats not matched in this mockup";
+    statsRows.replaceChildren();
+    return;
+  }
+  const differs = stats.teams.length !== 1 || stats.teams[0] !== player.team;
+  const seasonTeams = differs ? ` · with ${stats.teams.join(" / ")}` : "";
+  const unit = player.position === "DST" ? "2025 team defense" : "2025 regular season";
+  statsContext.textContent = `${unit} · ${stats.games} games${seasonTeams}`;
   statsLatest.textContent = `Wk ${stats.week} · ${stats.opponent}`;
   statsRows.replaceChildren(...stats.metrics.map(([label, game, season]) => {
     const stat = document.createElement("tr");
@@ -503,8 +646,8 @@ function renderStats(row) {
   }));
 }
 
-function updateSelection() {
-  for (const row of samplePlayers) {
+function updateSelection(clearedName = "") {
+  for (const row of playerRows) {
     if (row === selectedRow) {
       row.setAttribute("aria-current", "true");
     } else {
@@ -514,75 +657,153 @@ function updateSelection() {
   statsPrompt.hidden = Boolean(selectedRow);
   statsContent.hidden = !selectedRow;
   selectionDetail.hidden = !selectedRow;
-  confirmPick.disabled = !selectedRow || Boolean(recordedRow);
+  confirmPick.disabled = !selectedRow || recordedRank !== null;
 
   if (selectedRow) {
-    const alternative = samplePlayers.find((row) => row !== selectedRow && !row.hidden);
+    const index = visibleRows.indexOf(selectedRow);
+    const alternative = visibleRows[index + 1] ?? visibleRows[index - 1];
     renderStats(selectedRow);
     renderPickDetails(selectedRow, alternative);
   }
 
-  if (recordedRow) {
-    selectionLabel.textContent = `Pick 1 recorded: ${recordedRow.querySelector(".player").textContent}`;
+  if (recordedRank !== null) {
+    selectionLabel.textContent = `Pick 1 recorded: ${playersByRank.get(recordedRank).name}`;
     confirmHint.textContent = "The preview ends after pick 1.";
   } else if (selectedRow) {
-    selectionLabel.textContent = `Selected: ${selectedRow.querySelector(".player").textContent}`;
+    selectionLabel.textContent = `Selected: ${playerFor(selectedRow).name}`;
+    confirmHint.textContent = "Nothing is recorded until you confirm.";
   } else {
     selectionLabel.textContent = "Select a player";
+    confirmHint.textContent = clearedName
+      ? `Selection cleared · ${clearedName} is outside these filters.`
+      : "Nothing is recorded until you confirm.";
   }
 }
 
-function filterSamplePlayers() {
-  for (const row of samplePlayers) {
-    const matchesTeam = teamFilter.value === "all" || row.dataset.team === teamFilter.value;
-    const matchesPosition = positionFilter.value === "all" || row.dataset.position === positionFilter.value;
-    row.hidden = row === recordedRow || !(matchesTeam && matchesPosition);
+function setActiveRow(row) {
+  if (activeRow) {
+    activeRow.tabIndex = -1;
   }
-  const firstMatch = samplePlayers.find((row) => !row.hidden);
-  for (const row of samplePlayers) {
+  activeRow = row;
+  if (row) {
+    row.tabIndex = 0;
+  }
+}
+
+function revealRow(row) {
+  const bounds = row.getBoundingClientRect();
+  const headerBottom = listHeader.getBoundingClientRect().bottom;
+  const listBottom = listArea.getBoundingClientRect().bottom;
+  if (bounds.top < headerBottom) {
+    listArea.scrollTop += bounds.top - headerBottom;
+  } else if (bounds.bottom > listBottom) {
+    listArea.scrollTop += bounds.bottom - listBottom;
+  }
+}
+
+function filterPlayers() {
+  const previousFocus = document.activeElement;
+  visibleRows = playerRows.filter((row) => {
+    const player = playerFor(row);
+    const matchesTeam = teamFilter.value === "all" || player.team.toLowerCase() === teamFilter.value;
+    const matchesPosition = positionFilter.value === "all" || player.position.toLowerCase() === positionFilter.value;
+    row.hidden = player.rank === recordedRank || !(matchesTeam && matchesPosition);
+    return !row.hidden;
+  });
+
+  const firstMatch = visibleRows[0];
+  for (const row of playerRows) {
     row.classList.toggle("lead", row === firstMatch);
     row.querySelector(".preferred-tag").hidden = row !== firstMatch;
   }
-  filterStatus.textContent = firstMatch ? "" : "No sample players match. Try a different team or position.";
+  const count = visibleRows.length;
+  resultCount.textContent = `${count} ${count === 1 ? "player" : "players"} · ${teamFilter.selectedOptions[0].text} · ${positionFilter.selectedOptions[0].text}`;
+  filterStatus.textContent = count ? "" : "No players match these filters.";
+  clearFilters.hidden = Boolean(count);
+  listArea.scrollTop = 0;
+  setActiveRow(firstMatch);
+
+  let clearedName = "";
   if (selectedRow?.hidden) {
+    clearedName = playerFor(selectedRow).name;
     selectedRow = null;
   }
+  if (playerRows.includes(previousFocus) && previousFocus.hidden) {
+    (firstMatch ?? clearFilters).focus({preventScroll: true});
+  }
+  updateSelection(clearedName);
+}
+
+function selectPlayer(row) {
+  selectedRow = row;
   updateSelection();
 }
 
-for (const row of samplePlayers) {
-  function selectPlayer() {
-    selectedRow = row;
-    updateSelection();
-  }
-  row.addEventListener("click", selectPlayer);
+for (const row of playerRows) {
+  row.addEventListener("focus", () => {
+    setActiveRow(row);
+    revealRow(row);
+  });
+  row.addEventListener("click", () => {
+    row.focus({preventScroll: true});
+    selectPlayer(row);
+  });
   row.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" || event.key === " ") {
+    const index = visibleRows.indexOf(row);
+    const navigation = {
+      ArrowUp: Math.max(0, index - 1),
+      ArrowDown: Math.min(visibleRows.length - 1, index + 1),
+      Home: 0,
+      End: visibleRows.length - 1
+    };
+    if (Object.hasOwn(navigation, event.key)) {
       event.preventDefault();
-      selectPlayer();
+      visibleRows[navigation[event.key]].focus({preventScroll: true});
+    } else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      selectPlayer(row);
     }
   });
 }
 
 confirmPick.addEventListener("click", () => {
-  if (!selectedRow || selectedRow.hidden || recordedRow) {
+  if (!selectedRow || selectedRow.hidden || recordedRank !== null) {
     return;
   }
-  recordedRow = selectedRow;
-  const name = recordedRow.querySelector(".player").textContent;
-  document.querySelector("#last-pick").textContent = name;
+  const player = playerFor(selectedRow);
+  recordedRank = player.rank;
+  document.querySelector("#last-pick").textContent = player.name;
   document.querySelector("#turn-state").textContent = "Pick recorded";
   document.querySelector("#drafted-count").textContent = "1";
   document.querySelector("#roster-total").textContent = "1 of 18 active";
-  document.querySelector(`#roster-${recordedRow.dataset.position}`).textContent = "1";
-  document.querySelector("#draft-activity").textContent = `Pick 1 · Phins Up selected ${name}.`;
+  document.querySelector(`#roster-${player.position.toLowerCase()}`).textContent = "1";
+  document.querySelector("#draft-activity").textContent = `Pick 1 · Phins Up selected ${player.name}.`;
   confirmPick.textContent = "Pick 1 recorded";
-  filterSamplePlayers();
+  filterPlayers();
+  (activeRow ?? clearFilters).focus({preventScroll: true});
 });
 
-teamFilter.addEventListener("change", filterSamplePlayers);
-positionFilter.addEventListener("change", filterSamplePlayers);
-filterSamplePlayers();
+clearFilters.addEventListener("click", () => {
+  teamFilter.value = "all";
+  positionFilter.value = "all";
+  filterPlayers();
+  activeRow?.focus({preventScroll: true});
+});
+teamFilter.addEventListener("change", filterPlayers);
+positionFilter.addEventListener("change", filterPlayers);
+filterPlayers();
+
+function sizePlayerList() {
+  const boardTop = playerBoard.getBoundingClientRect().top + window.scrollY;
+  const available = window.innerHeight - boardTop - footer.offsetHeight - 6;
+  playerBoard.style.setProperty("--list-height", `${Math.max(140, Math.min(365, available))}px`);
+}
+const listSizing = new ResizeObserver(sizePlayerList);
+listSizing.observe(document.querySelector(".rankings-header"));
+listSizing.observe(document.querySelector(".turn"));
+listSizing.observe(footer);
+window.addEventListener("resize", sizePlayerList);
+sizePlayerList();
 </script>
 </body>
 </html>
