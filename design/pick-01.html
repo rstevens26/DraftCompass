@@ -646,7 +646,7 @@ function renderStats(row) {
   }));
 }
 
-function updateSelection(clearedName = "") {
+function updateSelection(clearedMessage = "") {
   for (const row of playerRows) {
     if (row === selectedRow) {
       row.setAttribute("aria-current", "true");
@@ -674,9 +674,7 @@ function updateSelection(clearedName = "") {
     confirmHint.textContent = "Nothing is recorded until you confirm.";
   } else {
     selectionLabel.textContent = "Select a player";
-    confirmHint.textContent = clearedName
-      ? `Selection cleared · ${clearedName} is outside these filters.`
-      : "Nothing is recorded until you confirm.";
+    confirmHint.textContent = clearedMessage || "Nothing is recorded until you confirm.";
   }
 }
 
@@ -703,35 +701,44 @@ function revealRow(row) {
 
 function filterPlayers() {
   const previousFocus = document.activeElement;
-  visibleRows = playerRows.filter((row) => {
+  const filtersActive = teamFilter.value !== "all" || positionFilter.value !== "all";
+  const matchingRows = playerRows.filter((row) => {
     const player = playerFor(row);
     const matchesTeam = teamFilter.value === "all" || player.team.toLowerCase() === teamFilter.value;
     const matchesPosition = positionFilter.value === "all" || player.position.toLowerCase() === positionFilter.value;
-    row.hidden = player.rank === recordedRank || !(matchesTeam && matchesPosition);
-    return !row.hidden;
+    return player.rank !== recordedRank && matchesTeam && matchesPosition;
   });
+  visibleRows = filtersActive ? matchingRows.slice(0, 5) : matchingRows;
 
   const firstMatch = visibleRows[0];
+  const shownRows = new Set(visibleRows);
   for (const row of playerRows) {
+    row.hidden = !shownRows.has(row);
     row.classList.toggle("lead", row === firstMatch);
     row.querySelector(".preferred-tag").hidden = row !== firstMatch;
   }
-  const count = visibleRows.length;
-  resultCount.textContent = `${count} ${count === 1 ? "player" : "players"} · ${teamFilter.selectedOptions[0].text} · ${positionFilter.selectedOptions[0].text}`;
+  const count = matchingRows.length;
+  const countLabel = count > visibleRows.length
+    ? `Top ${visibleRows.length} of ${count}`
+    : `${count} ${count === 1 ? "player" : "players"}`;
+  resultCount.textContent = `${countLabel} · ${teamFilter.selectedOptions[0].text} · ${positionFilter.selectedOptions[0].text}`;
   filterStatus.textContent = count ? "" : "No players match these filters.";
   clearFilters.hidden = Boolean(count);
   listArea.scrollTop = 0;
   setActiveRow(firstMatch);
 
-  let clearedName = "";
+  let clearedMessage = "";
   if (selectedRow?.hidden) {
-    clearedName = playerFor(selectedRow).name;
+    const name = playerFor(selectedRow).name;
+    clearedMessage = matchingRows.includes(selectedRow)
+      ? `Selection cleared · ${name} is outside the top 5 for these filters.`
+      : `Selection cleared · ${name} is outside these filters.`;
     selectedRow = null;
   }
   if (playerRows.includes(previousFocus) && previousFocus.hidden) {
     (firstMatch ?? clearFilters).focus({preventScroll: true});
   }
-  updateSelection(clearedName);
+  updateSelection(clearedMessage);
 }
 
 function selectPlayer(row) {
