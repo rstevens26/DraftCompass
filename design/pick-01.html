@@ -46,11 +46,12 @@ h1 { font-size: 32px; letter-spacing: -.95px; line-height: 1.2; }
 dt { color: var(--subtle); font-size: 12px; }
 .turn-stats dd { font-size: 13px; font-weight: 730; white-space: nowrap; }
 .rankings-header { padding: 19px 24px 12px; }
-.rankings-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px 16px; }
+.rankings-toolbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px 16px; }
+.rankings-toolbar > :first-child { flex-shrink: 0; }
 .rankings-toolbar p { margin-top: 3px; font-size: 13px; }
 .method-guide { display: flex; flex-wrap: wrap; gap: 3px 9px; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); font-size: 13px; }
 .method-guide p { color: var(--subtle); }
-.ranking-controls { display: grid; grid-template-columns: minmax(0, 130px) minmax(0, 145px); gap: 4px 10px; max-width: 100%; }
+.ranking-controls { display: grid; flex: 0 1 470px; min-width: 0; grid-template-columns: repeat(3, minmax(0, 150px)); gap: 4px 10px; }
 .ranking-field { display: grid; gap: 4px; min-width: 0; max-width: 100%; }
 .ranking-field label { font-size: 12px; font-weight: 700; }
 .ranking-field select { width: 100%; min-width: 0; min-height: 36px; padding: 6px 9px; border: 1px solid #acbeb5; border-radius: 7px; background: var(--white); color: var(--ink); font: inherit; font-size: 13px; }
@@ -136,6 +137,11 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
   .board-notes { grid-template-columns: minmax(0, 1fr); }
   .board-notes section + section { border-left: 0; border-top: 1px solid var(--line); }
 }
+@media (width < 768px) {
+  .rankings-toolbar { flex-wrap: wrap; }
+  .rankings-toolbar > :first-child { max-width: 100%; }
+  .ranking-controls { flex-basis: 100%; justify-content: space-between; }
+}
 @media (max-width: 640px) {
   .turn { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 10px; }
   .turn-current { grid-column: 1 / -1; grid-row: 1; border-inline: 0; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
@@ -147,8 +153,9 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
   .rankings-table :is(th, td):first-child { padding-left: 12px; }
   .rankings-table :is(th, td):last-child { padding-right: 12px; }
 }
-@media (max-width: 560px) {
-  .ranking-controls { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Keep enough room for the longest option and the native select arrow. */
+@media (width < 470px) {
+  .ranking-controls { grid-template-columns: minmax(0, 150px); }
 }
 </style>
 </head>
@@ -243,6 +250,19 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
                 <option value="wr">Wide receiver</option>
                 <option value="te">Tight end</option>
                 <option value="dst">Defense / ST</option>
+              </select>
+            </div>
+            <div class="ranking-field">
+              <label for="ranking-model">Ranking Model</label>
+              <select id="ranking-model">
+                <option value="adp">ADP</option>
+                <option value="ecr" disabled>Expert consensus (coming later)</option>
+                <option value="projected-points" disabled>Projected points (coming later)</option>
+                <option value="vorp" disabled>VORP (coming later)</option>
+                <option value="vona" disabled>VONA (coming later)</option>
+                <option value="tiers" disabled>Tiers (coming later)</option>
+                <option value="risk-adjusted" disabled>Risk-adjusted (coming later)</option>
+                <option value="roster-adjusted" disabled>Roster-adjusted (coming later)</option>
               </select>
             </div>
           </div>
