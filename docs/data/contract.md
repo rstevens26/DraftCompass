@@ -207,7 +207,11 @@ An immutable record of when DraftCompass first held a snapshot's exact bytes. It
 | held_since | ts | First time DraftCompass held these bytes |
 | evidence_kind | text | `fetched_by_draftcompass`. `dated_archive` is **Open** (#10): what makes an archive's date trustworthy is not yet defined |
 | evidence_ref | text | Manifest entry or archive reference |
-| record_digest | text | SHA-256 of this row's canonical form (section 5 rules, without the header line) |
+| record_digest | text | SHA-256 of the canonical JSON array `[snapshot_id, file_sha256, held_since, evidence_kind, evidence_ref]` (section 5 value and JSON rules, one line, ending `\n`). It does not cover itself |
+
+**Consistency.** A snapshot whose `observed_at` is later than its `held_since` claims to describe a time after DraftCompass held it. The build fails on such a snapshot, and §9 never treats it as eligible.
+
+**When the record digest is checked.** `build` recomputes `record_digest` for every row and fails on a mismatch. An evaluation run recomputes it for the snapshot it selects and compares the result with the value pinned in its own run record. A mismatch stops the run.
 
 ### 3.15 `player_merge`
 
@@ -216,7 +220,15 @@ An immutable record of when DraftCompass first held a snapshot's exact bytes. It
 | old_uid | text **PK** → `player` | |
 | merged_into | text **FK** → `player` | |
 
-Copied from `data/registry/merges.csv` at build time. It applies only within this pack.
+Copied from `data/registry/merges.csv` at build time. It applies only within this pack. Both endpoints are rows in `player`. A merged ID stays in the registry and in `player`, so old events still resolve.
+
+Rules, checked by registry validation (4.2):
+
+- `old_uid ≠ merged_into`. No self-merges.
+- An old ID has at most one target. The PK enforces this.
+- `merged_into` is never itself an `old_uid`. Chains are flattened to the final target, so cycles cannot occur.
+
+The **canonical ID** of a player is `merged_into` if the player has a merge row, and otherwise its own `player_uid`.
 
 ## 4. Player identity
 
@@ -235,7 +247,7 @@ Copied from `data/registry/merges.csv` at build time. It applies only within thi
 | `fetch` | Network | Raw cache and manifest | Not applicable |
 
 - `build` never writes the registry. A cache-only rebuild, a repeat rebuild, and a failed build all leave it unchanged.
-- Two parallel `register` runs may both propose the same next ID. Git conflicts alone do not guarantee this is caught, because two rows can merge cleanly. Every `register` and every `build` therefore runs **registry validation**: `player_uid` is unique, each (source, external ID) pair is unique, and no ID appears in both the registry and a merge as the `old_uid` of a different target. A failure blocks the pull request or the build.
+- Two parallel `register` runs may both propose the same next ID. Git conflicts alone do not guarantee this is caught, because two rows can merge cleanly. Every `register` and every `build` therefore runs **registry validation**: `player_uid` is unique, each (source, external ID) pair is unique, and every merge row satisfies the rules in 3.15 (both endpoints present, no self-merge, one target, no chains or cycles). A failure blocks the pull request or the build.
 - An ID is never deleted, reassigned, or reused. A duplicate discovered later is merged by adding a row to `data/registry/merges.csv`. That affects only packs built afterward. An existing pack, and every draft pinned to it, keeps the merges it was built with (3.15).
 
 ### 4.3 Resolution order and name normalization
@@ -391,7 +403,7 @@ A scoring report lists every stat a league's players record that no rule covers,
 | | supersedes_seq | int *nullable* | **FK** (draft_id, supersedes_seq) → `draft_event` | Reserved for #5. Always null until #5 is decided |
 | `recommendation_shown` | draft_id | text | **PK** part · **FK** → `draft` | |
 | | shown_id | text | **PK** part | |
-| | after_seq | int | **FK** (draft_id, after_seq) → `draft_event`, or `0` before the first pick | Last event the board reflected |
+| | after_seq | int *nullable* | **FK** (draft_id, after_seq) → `draft_event` | Last event the board reflected. **Null** means the board before the first pick, so the physical FK never points at a missing row |
 | | overall_pick | int | **FK** (draft.version_id, overall_pick) → `draft_slot_order` | On-clock pick |
 | | pack_id | text | Must equal `draft.pack_id` | |
 | | version_id | text | Must equal `draft.version_id` | |
@@ -408,7 +420,7 @@ Before reading any event, replay:
 
 1. Finds `datapack-<pack_id>.sqlite`. If it is missing, it stops with: "Draft <id> needs data pack <pack_id>, which is not installed. Restore it from backup or the raw cache." It never substitutes another pack.
 2. Recomputes the pack's digest and compares it with `draft.pack_digest`, not with the pack's own `data_pack.digest`. A mismatch stops with a message naming both values.
-3. Checks that every `player_uid` referenced by an event exists in the pinned pack, following only that pack's own `player_merge` table. Replay never reads the registry, `merges.csv`, or any other file from Git, so a later registry edit cannot change the board for the same events and pack. A missing ID stops with a message naming the event `seq`.
+3. Checks that every `player_uid` referenced by an event exists in the pinned pack, and is canonical in that pack's own `player_merge` table. Replay never reads the registry, `merges.csv`, or any other file from Git, so a later registry edit cannot change the board for the same events and pack. A missing ID stops with a message naming the event `seq`.
 
 ### 7.3 Confirming a pick
 
@@ -420,9 +432,10 @@ Checks run in one write transaction (`BEGIN IMMEDIATE`):
 2. Reject with `stale` if `expected_last_seq` is not the current last `seq`.
 3. Reject with `out_of_order` if `expected_overall_pick` is not the on-clock pick.
 4. Reject with `wrong_owner` if `team_id` is not that pick's `current_team_id`.
-5. Reject with `already_drafted` if `player_uid` has already been picked.
-6. Reject with `unknown_player` if `player_uid` is not in the pinned pack.
-7. Otherwise append the event with `seq = last + 1` and its `payload_hash`, then commit.
+5. Reject with `unknown_player` if `player_uid` is not in the pinned pack.
+6. Reject with `noncanonical_player` if `player_uid` is not canonical in the pinned pack (3.15). The app always offers canonical IDs, so two IDs for one player can never both be drafted.
+7. Reject with `already_drafted` if `player_uid` has already been picked.
+8. Otherwise append the event with `seq = last + 1` and its `payload_hash`, then commit.
 
 **Invariant: a rejected confirmation changes nothing.** It writes no row to `workspace.sqlite`, so the board, the events, and the file are unchanged, which matches the Phase 1 exit criterion. The rejection reason is returned to the caller only. Retrying a rejected submission re-runs the checks. Because nothing changed, it gets the same rejection. If another pick has been confirmed in between, it is rejected as `stale`, because its `expected_last_seq` is out of date. A durable record of rejected attempts would need Rob to restate the Phase 1 criterion, and is not part of this contract.
 
@@ -445,7 +458,7 @@ Labels are **Likely gone**, **Toss-up**, and **Likely there** (D5). Their thresh
 
 For a historical draft that started at time `T`:
 
-1. **Eligibility gate.** A snapshot is eligible only if its `snapshot_availability.held_since < T` with `evidence_kind = fetched_by_draftcompass`. That is evidence that DraftCompass held the exact bytes before the draft. `observed_at` alone is not evidence. Snapshots evidenced only by a dated archive stay ineligible until #10 defines that evidence. The snapshot's `scoring_format` and `team_count` must also match the league, unless a documented compatibility rule allows the difference (**Open**, #10).
+1. **Eligibility gate.** A snapshot is eligible only if its `snapshot_availability.held_since < T` with `evidence_kind = fetched_by_draftcompass`, and its `observed_at ≤ held_since` (3.14). That is evidence that DraftCompass held the exact bytes before the draft. `observed_at` alone is not evidence. Snapshots evidenced only by a dated archive stay ineligible until #10 defines that evidence. The snapshot's `scoring_format` and `team_count` must also match the league, unless a documented compatibility rule allows the difference (**Open**, #10).
 2. **Ranking.** Among eligible snapshots, use the latest `observed_at`. Break a tie by the later `held_since`, then by `snapshot_id` in code-point order. Because `held_since` is never updated (3.14), re-fetching an older snapshot cannot make it win.
 3. **Missing data.** If no snapshot is eligible, replay returns `no_eligible_adp_snapshot`. The draft is excluded from evaluation, with that reason recorded. A later snapshot is never substituted.
 4. **Pinning.** An evaluation run records the chosen `snapshot_id` and its `snapshot_availability.record_digest`, so the availability evidence is integrity-pinned separately from the pack digest.
@@ -461,8 +474,8 @@ A held-out draft's outcome never selects, creates, or updates its own input snap
 | Schema | Every NOT NULL column is present, types parse, and codes are in their allowed sets |
 | Identity | Every ADP entry and stat row resolves to exactly one `player_uid` (4.3) |
 | Uniqueness | Every PK and UQ in section 3 holds |
-| Registry | The registry validation in 4.2 passes |
-| Provenance | Every `adp_snapshot` has exactly one `snapshot_availability` row whose `file_sha256` matches |
+| Registry | The registry validation in 4.2 and the merge rules in 3.15 pass |
+| Provenance | Every `adp_snapshot` has exactly one `snapshot_availability` row whose `file_sha256` matches, whose recomputed `record_digest` matches, and whose `held_since` is not earlier than the snapshot's `observed_at` |
 | ADP order | Within a snapshot, `adp` does not decrease as `source_rank` increases. Ties are kept in source order |
 | Teams | 32 teams in `nfl_team`. Every DST entity maps to one |
 | Reconciliation | For every player in a published season-summary file, derived summable totals equal the source totals |
@@ -502,6 +515,7 @@ The build report lists counts for matched by ID, matched by alias, matched by na
 | **PR 40 Codex 3:** replay independent of the live registry, registry validation | 3.15, 4.2, 7.2, 10 |
 | **PR 40 Codex 4:** full payload retry identity, zero-write rejections | 7.1, 7.3, [worked-example.md](worked-example.md) |
 | **PR 40 Codex 5:** column-level types and FKs | 6, 7.1 |
+| **PR 40 Codex follow-up:** availability digest scope and consistency, merge rules and canonical IDs, pre-pick shown board | 3.14, 3.15, 4.2, 7.1, 7.3, 9, 10 |
 | **#37 data rights note:** per-endpoint dated terms, three rights, adapters do not grant permission | [sources.md](sources.md) |
 | **Phase 1:** traded owners at picks 8, 16, 33, 52, 64, 69 | 6.2. The Phase C fixture asserts them |
 | **Phase 1:** full roster and availability state after every pick | 7.4 |
