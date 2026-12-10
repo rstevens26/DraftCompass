@@ -94,7 +94,7 @@ The scoring report for this example lists, as uncovered: `rush_att` for QB and W
 
 ## 4. Draft, step by step
 
-Each confirmation is (`submission_id`, expected pick, expected last seq, team, player). Rules from [contract.md §7.3](contract.md#73-confirming-a-pick).
+Each confirmation is (`submission_id`, expected pick, expected last seq, team, player). All four fields after the ID form the payload hash. Rules from [contract.md §7.3](contract.md#73-confirming-a-pick).
 
 **Start.** On the clock: pick 1 (T1). Last seq: 0. All rosters empty. Available: all six.
 
@@ -113,9 +113,9 @@ Each confirmation is (`submission_id`, expected pick, expected last seq, team, p
 
 Notes:
 
-- Step 3 writes only the `submission_outcome` row for sub-03. Step 6 writes nothing, because sub-04 already has an outcome row.
+- Rejected steps 3, 6, and 8 write nothing to the workspace (contract §7.3 invariant). Step 6 is a `conflict` because the stored event for sub-04 has a different payload hash.
 - Step 8 shows that pick 5's owner comes from `current_team_id`.
-- A stale confirmation, such as sub-07 sent with expected seq 3, would be rejected with `stale` before any other check except the retry check.
+- **Stale example.** After step 9, a fresh sub-09 sent as (pick 6, expected seq 4, T1, dc-900004) is rejected with `stale`, because the last seq is 5. It writes nothing. Reusing sub-07 with a changed expected seq would instead be a `conflict`, because sub-07 is already accepted with a different payload. Neither attempt is part of the step table above.
 
 ### Board after each step
 
@@ -138,7 +138,7 @@ Notes:
 
 `draft_event`: six rows, seq 1 to 6, with submissions sub-01, sub-02, sub-04, sub-05, sub-07, and sub-08.
 
-`submission_outcome`: eight rows. sub-01, sub-02, sub-04, sub-05, sub-07, and sub-08 are accepted with their seq. sub-03 is `rejected:already_drafted` and sub-06 is `rejected:wrong_owner`, both with seq null.
+No other workspace rows are written. Rejected submissions sub-03 and sub-06 leave no trace, and each `draft_event` row stores the `payload_hash` of its four-field payload.
 
 ### Restart
 

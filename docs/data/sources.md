@@ -10,103 +10,34 @@ Rob, December 9, 2026: DraftCompass may be for personal use or commercialized ([
 
 Each right is marked **Allowed**, **Not allowed**, or **Unknown**. "Allowed" requires a dated, linked term that says so. A swappable adapter keeps the option to switch providers. It does not establish permission for any current use, including owner-side fetching.
 
-## How to read an entry
+## How to read the register
 
-- **Source ID:** used in `source_file.source_id` and `stat_dataset` ([contract.md](contract.md#33-source_file)).
-- **Checked:** the date DraftCompass last read the terms, and the date of the copy that was read. Terms must be checked again before a release.
-- **Approval:** a link to Rob's ruling, or Pending #8.
+- **Source ID** is used in `source_file.source_id` and `stat_dataset` ([contract.md](contract.md#33-source_file)).
+- **Terms** links to a dated entry under Shared terms. Terms must be checked again before any release.
+- Any value not yet backed by dated evidence is marked **Unknown**.
+
+## Shared terms
+
+| Terms ID | Applies to | Evidence | Checked |
+| --- | --- | --- | --- |
+| T-nflverse | nflverse release assets below | Repository license is **CC-BY 4.0**, verified by Codex in [LICENSE.md at `66d3046`](https://github.com/nflverse/nflverse-data/blob/66d3046c51f5b547c6e52253da6b074c48c13e68/LICENSE.md#section-2--scope). It permits sharing covered material if it is attributed and modifications are marked. The release descriptions do not say whether every asset and its upstream inputs fall under that license | December 9, 2026 ET (Codex, PR 40) |
+| T-dp | DynastyProcess data | Repository license is **GPL-3.0**, verified by Codex in [LICENSE at `666c7e1`](https://github.com/dynastyprocess/data/blob/666c7e1eb6706943175cec5c13495d1c830cf028/LICENSE). How it applies to the crosswalk data file is not settled | December 9, 2026 ET (Codex, PR 40) |
+| T-ffc | Fantasy Football Calculator ADP API | [Help page](https://help.fantasyfootballcalculator.com/article/42-adp-rest-api), dated July 17, 2018: free for personal and commercial use, attribution requested ("a link or mention of some kind"), do not call too often, data updates daily. The current site terms have not been read | December 10, 2026 (Claude) |
+| T-sleeper | Sleeper API | [docs.sleeper.com](https://docs.sleeper.com/): free for non-commercial use; commercial use requires contacting Sleeper; stay under 1,000 calls per minute; call `/players/nfl` at most about once a day; attribution for trending data | December 10, 2026 (Claude), from a copy dated 2026-12-09 |
 
 ## Register
 
-### nflverse.players · player directory and IDs
+Approval for every entry: **Pending** [#8](https://github.com/rstevens26/DraftCompass/issues/8), with the matching decision in [#37 section 8](https://github.com/rstevens26/DraftCompass/issues/37) noted.
 
-| Field | Value |
-| --- | --- |
-| Supplies | Player names, positions, birth dates, GSIS IDs, and some cross-platform IDs |
-| URL | https://github.com/nflverse/nflverse-data/releases (`players` release) |
-| Terms found | Repository license listed as CC-BY 4.0 ([nflverse-data](https://github.com/nflverse/nflverse-data)). The full LICENSE.md text and any per-release exceptions were not read |
-| Checked | 2026-12-10, from a copy of the README page dated 2026-10-21 |
-| Commercial use | **Unknown.** CC-BY 4.0 allows it with attribution, but the license text and per-release scope are not yet confirmed |
-| Redistribution | **Unknown**, for the same reason |
-| Owner-side fetch | **Unknown.** Public GitHub release assets; no fetch terms found |
-| Attribution | To be taken from LICENSE.md once read |
-| Refresh | Daily or weekly during the season (from the release notes, to confirm) |
-| Adapter | Yes |
-| Approval | Pending #8 (#37 decision 3) |
-
-### nflverse.stats_player_week · weekly player stats
-
-| Field | Value |
-| --- | --- |
-| Supplies | Weekly player stat lines; the source for `player_game_stat` |
-| URL | https://github.com/nflverse/nflverse-data/releases/tag/stats_player (already linked in the mockup) |
-| Terms found | Same repository license as above |
-| Checked | 2026-12-10, as above |
-| Commercial use, redistribution, owner-side fetch | **Unknown**, as above |
-| Refresh | Weekly during the season; check for corrections |
-| Adapter | Yes |
-| Approval | Pending #8. The mockup uses it under the review-only scope noted in #8 |
-
-### nflverse.stats_team_week · weekly team stats
-
-| Field | Value |
-| --- | --- |
-| Supplies | Team totals used for DST stat lines |
-| URL | https://github.com/nflverse/nflverse-data/releases/tag/stats_team |
-| Terms, rights, approval | As nflverse.stats_player_week |
-
-### dynastyprocess.playerids · cross-platform ID crosswalk
-
-| Field | Value |
-| --- | --- |
-| Supplies | Mapping between GSIS, Sleeper, ESPN, Yahoo, FantasyPros, MFL, and other IDs. nflverse serves it as `ff_playerids` |
-| URL | https://github.com/dynastyprocess/data (`db_playerids.csv`) |
-| Terms found | Repository license listed as **GPL-3.0** ([dynastyprocess/data](https://github.com/dynastyprocess/data)). The upstream origin of the IDs is not stated |
-| Checked | 2026-12-10, from a copy of the page dated 2026-12-04 |
-| Commercial use | **Unknown.** It is not clear how GPL-3.0 applies to a data file, and that needs review before any use in a sold product |
-| Redistribution | **Unknown.** GPL-3.0 conditions on redistribution could reach a shipped pack |
-| Owner-side fetch | **Unknown** |
-| Adapter | Yes. Fallback: build mappings from nflverse.players and the draft platform's own IDs |
-| Approval | Pending #8. **Flag for Rob:** this crosswalk carries a copyleft license, unlike the nflverse stats |
-
-### ffc.adp · Fantasy Football Calculator ADP
-
-| Field | Value |
-| --- | --- |
-| Supplies | ADP by scoring format, team count, and year, with JSON output; the source for `adp_snapshot` and `adp_entry` |
-| URL | https://fantasyfootballcalculator.com/api/v1/adp/{format}?teams={n}&year={yyyy} ([help page](https://help.fantasyfootballcalculator.com/article/42-adp-rest-api)) |
-| Terms found | The help page says the API is free for personal and commercial use, asks for attribution "in the form of a link or mention of some kind", and asks users not to call it too often. Data updates daily |
-| Checked | 2026-12-10. The help page is dated July 17, 2018 |
-| Commercial use | **Unknown.** The 2018 page says Allowed. Current site terms need checking before this can be marked Allowed |
-| Redistribution | **Unknown.** The page does not address shipping the data inside a product |
-| Owner-side fetch | **Unknown.** No numeric rate limit is published |
-| Attribution | A link to fantasyfootballcalculator.com, pending current terms |
-| Notes | Mock-draft ADP. The archived August 2026 fixture used in the mockup comes from this source (12-team PPR, fetched August 21–22, 2026, per Codex on #37) |
-| Adapter | Yes |
-| Approval | Pending #8 (#37 decision 4, recommended) |
-
-### sleeper.api · Sleeper league, draft, and player API
-
-| Field | Value |
-| --- | --- |
-| Supplies | League settings, draft order, picks, traded picks, and player IDs, for leagues hosted on Sleeper. Endpoints include `GET /v1/draft/<id>`, `/v1/draft/<id>/picks`, `/v1/draft/<id>/traded_picks`, and `/v1/players/nfl` |
-| URL | https://docs.sleeper.com/ |
-| Terms found | Free for non-commercial use; commercial use requires contacting Sleeper about licensing. Stay under 1,000 calls per minute. Call `/players/nfl` at most about once a day and store the result. Attribution requested for trending data |
-| Checked | 2026-12-10, from a copy dated 2026-12-09 |
-| Commercial use | **Not allowed** without a license from Sleeper |
-| Redistribution | **Unknown.** Not addressed beyond the commercial-use term |
-| Owner-side fetch | **Unknown** for a commercial product. For Rob's personal use it appears to fall under non-commercial use |
-| Adapter | Yes. Relevant only if the league drafts on Sleeper (#37 decision 5) |
-| Approval | Pending #8 |
-
-### colair.beergoats_adp_2026 · archived ADP fixture
-
-| Field | Value |
-| --- | --- |
-| Supplies | The 116-player August 2026 ADP list in `design/pick-01.html` |
-| Origin | Fantasy Football Calculator, 12-team PPR, fetched August 21–22, 2026, archived in Colair |
-| Rights | As ffc.adp. Its use outside the mockup stays Pending #8 |
-| Use | Local test fixture only. Not committed as provider data beyond what the mockup already contains |
+| Source ID | Supplies | Endpoint | Terms | Commercial use | Redistribution | Owner-side fetch | Attribution | Refresh | Adapter | Approval |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `nflverse.players` | Player directory, GSIS and some cross-platform IDs | [`players` release](https://github.com/nflverse/nflverse-data/releases/tag/players) | T-nflverse | **Unknown.** The repository license allows it, but coverage of this asset is unconfirmed | **Unknown**, same reason | **Unknown.** No fetch terms found | CC-BY 4.0 attribution to nflverse, with modifications marked. Exact wording Unknown | Unknown. Check the release notes | Yes | Pending [#8](https://github.com/rstevens26/DraftCompass/issues/8) · #37 decision 3 |
+| `nflverse.stats_player_week` | Weekly player stats, the source for `player_game_stat` | [`stats_player` release](https://github.com/nflverse/nflverse-data/releases/tag/stats_player) | T-nflverse | **Unknown**, as above | **Unknown** | **Unknown** | As above | Weekly in season (to confirm). Corrections arrive as new datasets | Yes | Pending [#8](https://github.com/rstevens26/DraftCompass/issues/8) · #37 decision 3. The mockup uses it within #8's review-only scope |
+| `nflverse.stats_team_week` | Team totals for DST lines | [`stats_team` release](https://github.com/nflverse/nflverse-data/releases/tag/stats_team) | T-nflverse | **Unknown** | **Unknown** | **Unknown** | As above | As above | Yes | Pending [#8](https://github.com/rstevens26/DraftCompass/issues/8) · #37 decision 3 |
+| `dynastyprocess.playerids` | Cross-platform ID crosswalk (nflverse serves it as `ff_playerids`) | [`db_playerids.csv`](https://github.com/dynastyprocess/data) | T-dp | **Unknown.** Copyleft terms need review before any commercial use | **Unknown.** GPL-3.0 redistribution conditions could reach a shipped pack | **Unknown** | Unknown | Unknown. The repository says an automated script maintains it | Yes. Fallback: build mappings from `nflverse.players` and platform IDs | Pending [#8](https://github.com/rstevens26/DraftCompass/issues/8). **Flag for Rob:** copyleft license |
+| `ffc.adp` | ADP by format, team count, and year (JSON) | `https://fantasyfootballcalculator.com/api/v1/adp/{format}?teams={n}&year={yyyy}` | T-ffc | **Unknown.** The 2018 page says allowed; the current terms are unread | **Unknown.** Not addressed | **Unknown.** No numeric rate limit | A link to fantasyfootballcalculator.com (2018 page). Current wording Unknown | Daily (2018 page) | Yes | Pending [#8](https://github.com/rstevens26/DraftCompass/issues/8) · #37 decision 4 (recommended) |
+| `sleeper.api` | League settings, draft order, picks, traded picks, player IDs | `GET /v1/draft/<id>`, `/v1/draft/<id>/picks`, `/v1/draft/<id>/traded_picks`, `/v1/players/nfl` | T-sleeper | **Not allowed** without a Sleeper license | **Unknown** | **Unknown** for a commercial product. Rob's personal use appears to be non-commercial | Required for trending data only | Players: at most daily. Drafts: on demand | Yes. Relevant only if the league drafts on Sleeper (#37 decision 5) | Pending [#8](https://github.com/rstevens26/DraftCompass/issues/8) |
+| `colair.beergoats_adp_2026` | The archived 116-player ADP list used in `design/pick-01.html` | Upstream: `ffc.adp`, 12-team PPR, fetched August 21–22, 2026 | T-ffc | As `ffc.adp` | As `ffc.adp` | Not applicable (archived) | As `ffc.adp` | None (frozen) | Not applicable | Pending [#8](https://github.com/rstevens26/DraftCompass/issues/8). Local test fixture only |
 
 ## Not yet chosen
 
