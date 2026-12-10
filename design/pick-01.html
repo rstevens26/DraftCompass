@@ -51,7 +51,7 @@ dt { color: var(--subtle); font-size: 12px; }
 .rankings-toolbar p { margin-top: 3px; font-size: 13px; }
 .method-guide { display: flex; flex-wrap: wrap; gap: 3px 9px; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); font-size: 13px; }
 .method-guide p { color: var(--subtle); }
-.ranking-controls { display: grid; flex: 0 1 470px; min-width: 0; grid-template-columns: repeat(3, minmax(0, 150px)); gap: 4px 10px; }
+.ranking-controls { display: grid; flex: 1 1 0; min-width: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 10px; }
 .ranking-field { display: grid; gap: 4px; min-width: 0; max-width: 100%; }
 .ranking-field label { font-size: 12px; font-weight: 700; }
 .ranking-field select { width: 100%; min-width: 0; min-height: 36px; padding: 6px 9px; border: 1px solid #acbeb5; border-radius: 7px; background: var(--white); color: var(--ink); font: inherit; font-size: 13px; }
@@ -79,13 +79,16 @@ td { font-size: 13px; }
 td:nth-child(3) { font-variant-numeric: tabular-nums; }
 .player { display: block; font-size: 14px; font-weight: 730; }
 .player-row { cursor: pointer; }
-.player-row:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+.player-row:focus-visible, .other-player:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
 .lead { background: var(--mint); }
 .player-row[aria-current="true"] td:first-child { box-shadow: inset 4px 0 var(--green); }
 .preferred-tag { display: inline-block; margin-left: 5px; padding: 1px 5px; border-radius: 4px; background: #d9ebdf; color: #174a37; font-size: 11px; font-weight: 700; }
 .preferred-tag[hidden] { display: none; }
 .rank { color: var(--green); font-weight: 750; font-variant-numeric: tabular-nums; }
 .empty-slot { height: 62px; color: var(--subtle); }
+.other-player { color: var(--subtle); }
+.other-player td { width: auto; }
+.other-player-note { display: block; }
 .filter-empty:not(:empty) { padding: 14px 20px; color: var(--subtle); font-size: 13px; }
 .availability { display: inline-block; white-space: nowrap; padding: 3px 8px; border-radius: 5px; font-weight: 650; font-size: 12px; }
 .evidence { display: inline-block; padding: 2px 6px; margin-right: 5px; border-radius: 4px; font-size: 11px; font-weight: 700; white-space: nowrap; vertical-align: 1px; }
@@ -140,7 +143,7 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
 @media (width < 768px) {
   .rankings-toolbar { flex-wrap: wrap; }
   .rankings-toolbar > :first-child { max-width: 100%; }
-  .ranking-controls { flex-basis: 100%; justify-content: space-between; }
+  .ranking-controls { flex-basis: 100%; }
 }
 @media (max-width: 640px) {
   .turn { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 10px; }
@@ -279,7 +282,11 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
           <button class="control clear-filters" id="clear-filters" type="button" hidden>Clear filters</button>
           <table class="rankings-table" aria-labelledby="rankings">
             <thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col"><span class="evidence fact">Fact</span> ADP</th><th scope="col">Why consider</th></tr></thead>
-            <tbody id="player-rows"></tbody>
+            <tbody id="player-rows">
+              <tr class="other-player" id="other-player" tabindex="-1" aria-disabled="true">
+                <td colspan="4"><strong>Other player…</strong><span class="other-player-note">Pick someone not on this list (coming later)</span></td>
+              </tr>
+            </tbody>
           </table>
         </div>
         <div class="board-footer">
@@ -287,8 +294,7 @@ footer { color: var(--subtle); font-size: 12px; margin: 15px 2px 0; }
             <strong id="selected-player">Select a player</strong>
             <small id="confirm-hint">Nothing is recorded until you confirm.</small>
           </div>
-          <button class="control" type="button" disabled>Other player…</button>
-          <button class="control primary" id="confirm-pick" type="button" disabled>Confirm pick 1</button>
+          <button class="control primary" id="confirm-pick" type="button" disabled>Confirm pick</button>
         </div>
         <aside class="stats-panel" aria-labelledby="stats-heading" tabindex="0">
           <h2 id="stats-heading">Player stats</h2>
@@ -568,6 +574,7 @@ const filterStatus = document.querySelector("#no-sample-matches");
 const clearFilters = document.querySelector("#clear-filters");
 const resultCount = document.querySelector("#result-count");
 const rowContainer = document.querySelector("#player-rows");
+const otherPlayerRow = document.querySelector("#other-player");
 const playerBoard = document.querySelector(".player-board");
 const listArea = document.querySelector(".table-wrap");
 const listHeader = document.querySelector(".rankings-table thead th");
@@ -645,7 +652,7 @@ const emptySlots = Array.from({length: filteredRowLimit}, () => {
   slot.insertCell();
   return slot;
 });
-rowContainer.append(...playerRows, ...emptySlots);
+rowContainer.prepend(...playerRows, ...emptySlots);
 
 function renderStats(row) {
   const player = playerFor(row);
@@ -702,12 +709,16 @@ function updateSelection(clearedMessage = "") {
   if (recordedRank !== null) {
     selectionLabel.textContent = `Pick 1 recorded: ${playersByRank.get(recordedRank).name}`;
     confirmHint.textContent = "The preview ends after pick 1.";
+    confirmPick.textContent = "Pick 1 recorded";
   } else if (selectedRow) {
-    selectionLabel.textContent = `Selected: ${playerFor(selectedRow).name}`;
+    const name = playerFor(selectedRow).name;
+    selectionLabel.textContent = `Selected: ${name}`;
     confirmHint.textContent = "Nothing is recorded until you confirm.";
+    confirmPick.textContent = `Confirm ${name}`;
   } else {
     selectionLabel.textContent = "Select a player";
     confirmHint.textContent = clearedMessage || "Nothing is recorded until you confirm.";
+    confirmPick.textContent = "Confirm pick";
   }
 }
 
@@ -729,6 +740,12 @@ function revealRow(row) {
     listArea.scrollTop += bounds.top - headerBottom;
   } else if (bounds.bottom > listBottom) {
     listArea.scrollTop += bounds.bottom - listBottom;
+  }
+  if (row === otherPlayerRow) {
+    const focusedBounds = row.getBoundingClientRect();
+    if (focusedBounds.top < 0 || focusedBounds.bottom > window.innerHeight) {
+      row.scrollIntoView({block: "nearest", inline: "nearest"});
+    }
   }
 }
 
@@ -762,7 +779,8 @@ function filterPlayers() {
   filterStatus.textContent = count ? "" : "No players match these filters.";
   clearFilters.hidden = Boolean(count);
   listArea.scrollTop = 0;
-  setActiveRow(firstMatch);
+  const stillFocused = previousFocus === otherPlayerRow || shownRows.has(previousFocus);
+  setActiveRow(stillFocused ? previousFocus : firstMatch ?? otherPlayerRow);
 
   let clearedMessage = "";
   if (selectedRow?.hidden) {
@@ -774,6 +792,8 @@ function filterPlayers() {
   }
   if (playerRows.includes(previousFocus) && previousFocus.hidden) {
     (firstMatch ?? clearFilters).focus({preventScroll: true});
+  } else if (stillFocused) {
+    revealRow(activeRow);
   }
   updateSelection(clearedMessage);
 }
@@ -783,30 +803,35 @@ function selectPlayer(row) {
   updateSelection();
 }
 
-for (const row of playerRows) {
+for (const row of [...playerRows, otherPlayerRow]) {
   row.addEventListener("focus", () => {
     setActiveRow(row);
     revealRow(row);
   });
-  row.addEventListener("click", () => {
-    row.focus({preventScroll: true});
-    selectPlayer(row);
-  });
   row.addEventListener("keydown", (event) => {
-    const index = visibleRows.indexOf(row);
+    const navigableRows = [...visibleRows, otherPlayerRow];
+    const index = navigableRows.indexOf(row);
     const navigation = {
       ArrowUp: Math.max(0, index - 1),
-      ArrowDown: Math.min(visibleRows.length - 1, index + 1),
+      ArrowDown: Math.min(navigableRows.length - 1, index + 1),
       Home: 0,
-      End: visibleRows.length - 1
+      End: navigableRows.length - 1
     };
     if (Object.hasOwn(navigation, event.key)) {
       event.preventDefault();
-      visibleRows[navigation[event.key]].focus({preventScroll: true});
+      navigableRows[navigation[event.key]].focus({preventScroll: true});
     } else if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      selectPlayer(row);
+      if (row !== otherPlayerRow) {
+        selectPlayer(row);
+      }
     }
+  });
+}
+for (const row of playerRows) {
+  row.addEventListener("click", () => {
+    row.focus({preventScroll: true});
+    selectPlayer(row);
   });
 }
 
@@ -822,9 +847,8 @@ confirmPick.addEventListener("click", () => {
   document.querySelector("#roster-total").textContent = "1 of 18 active";
   document.querySelector(`#roster-${player.position.toLowerCase()}`).textContent = "1";
   document.querySelector("#draft-activity").textContent = `Pick 1 · Phins Up selected ${player.name}.`;
-  confirmPick.textContent = "Pick 1 recorded";
   filterPlayers();
-  (activeRow ?? clearFilters).focus({preventScroll: true});
+  (visibleRows[0] ?? clearFilters).focus({preventScroll: true});
 });
 
 clearFilters.addEventListener("click", () => {
