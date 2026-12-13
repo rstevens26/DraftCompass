@@ -1,6 +1,6 @@
 # DraftCompass data contract
 
-**Status:** Phase A draft for review. Plan approved by Rob on [#38](https://github.com/rstevens26/DraftCompass/issues/38#issuecomment-7572541951) at Revision 2. Architecture approved on [#37](https://github.com/rstevens26/DraftCompass/issues/37#issuecomment-7571832223), decision 1. This document is the specification that Phase B (reference pack) and Phase C (league rules and replay) are built from. Nothing here is implemented yet.
+The [approved architecture](https://github.com/rstevens26/DraftCompass/issues/37#issuecomment-7571832223) separates the immutable reference pack from the mutable workspace. The Phase A contract was approved in [#38](https://github.com/rstevens26/DraftCompass/issues/38#issuecomment-7572541951), and the reference pack and league replay amendments are recorded in [Phase B](phase-b.md) and [Phase C](phase-c.md).
 
 Items marked **Proposed** depend on a decision Rob has not made yet. Items marked **Open** are not decided and must not be filled in by assumption.
 
@@ -308,75 +308,42 @@ Its digest is `2e1e1ac5d95147a537707a32a78e0eda42ad2e360d5158c1773862ba02b1ae48`
 
 ## 6. League configuration
 
-All tables live in the workspace. A `league_config_version` is frozen as soon as any `draft` references it. Editing it creates a new version. Every key below that includes `version_id` is scoped to that config version. A team, slot, or rule from one version is never referenced from another.
+All tables live in the workspace. Import creates an immutable content-addressed config version. The content digest covers the normalized configuration including local display names and owner labels. The semantic digest excludes league and team display names, owner labels, and the owner's selected team. Creation time is stored separately. A draft pins the config version. Every team, order and rule key is scoped to that version.
 
-| Table | Column | Type | Keys and references | Notes |
-| --- | --- | --- | --- | --- |
-| `league` | league_id | text | **PK** | |
-| | name | text | | |
-| | platform | text *nullable* | | **Open** (#37 decision 5) |
-| | platform_league_id | text *nullable* | | |
-| `league_config_version` | version_id | text | **PK** | |
-| | league_id | text | **FK** → `league` | |
-| | season | int | | |
-| | team_count | int | | Must equal the number of `fantasy_team` rows |
-| | created_at | ts | | |
-| `fantasy_team` | version_id | text | **PK** part · **FK** → `league_config_version` | |
-| | team_id | text | **PK** part | **PK** (version_id, team_id) |
-| | name | text | | |
-| | owner_label | text | | |
-| | is_me | bool | | Exactly one `1` per version |
-| `roster_slot` | version_id | text | **PK** part · **FK** → `league_config_version` | |
-| | slot | text | **PK** part | `QB`, `RB`, `WR`, `TE`, `FLEX`, `OP`, `K`, `DST`, `BN`, `IR` |
-| | count | int | | |
-| | eligible_positions | text | | Sorted, comma-separated position codes, for example FLEX = `RB,TE,WR` |
-| | counts_toward_active | bool | | `0` for IR |
-| `scoring_rule` | version_id | text | **PK** part · **FK** → `league_config_version` | |
-| | rule_id | text | **PK** part | |
-| | stat_code | text | Cross-file → pack `stat_definition` | Resolved against the pinned pack when a draft starts. An unknown code stops the draft from starting and names the rule |
-| | rule_type | text | | Section 6.1 |
-| | positions | text | | Sorted, comma-separated position codes, or `*` |
-| | params | text | | Canonical JSON, or **Open** marker `{"open":true}` |
-| `draft_slot_order` | version_id | text | **PK** part · **FK** → `league_config_version` | |
-| | overall_pick | int | **PK** part | 1 to rounds × team_count, no gaps |
-| | round | int | | |
-| | round_slot | int | | |
-| | original_team_id | text | **FK** (version_id, original_team_id) → `fantasy_team` | Never changed |
-| | current_team_id | text | **FK** (version_id, current_team_id) → `fantasy_team` | Owner of the pick |
+| Table | Columns and constraints |
+| --- | --- |
+| `league` | `league_id` text PK, `name` text, `platform` and `platform_league_id` nullable text |
+| `league_config_version` | `version_id` text PK, `league_id` text FK, `league_name` text, integer `season`, `team_count`, `rounds`, `active_roster_size`, `ir_slots`, `starter_total`, and `offense_starter_total`, `draft_positions` JSON text, `semantic_digest` and `content_digest` text, `created_at` ts |
+| `fantasy_team` | `version_id` text FK, `team_id` and `name` text, nullable `owner_label` text, `is_me` bool. PK (`version_id`, `team_id`). Exactly one owner team per version |
+| `lineup_rule` | `version_id` text FK, `position` text, integer `min` and `max`. PK (`version_id`, `position`) |
+| `scoring_rule` | `version_id` text FK, `rule_id`, `stat_code` and `rule_type` text, `positions` and `params` JSON text, nullable decimals `range_min` and `range_max` stored as text. PK (`version_id`, `rule_id`) |
+| `stat_formula` | `version_id` text FK, `stat_code` and `unit` text, `positions` and `inputs` JSON text. PK (`version_id`, `stat_code`) |
+| `draft_slot_order` | `version_id` text FK, int `overall_pick`, `round`, and `round_slot`, text `original_team_id` and `current_team_id` with composite FKs to the config's teams. PK (`version_id`, `overall_pick`) and UQ (`version_id`, `round`, `round_slot`) |
 
 ### 6.1 Scoring rules
 
-`positions` is a sorted, comma-separated list, or `*` for all. `params` is canonical JSON.
+Rules apply per game to their listed positions, with inclusive bounds. The report flags missing values and values outside applicable ranges, and marks the points computed from available values as partial.
 
-| rule_type | params | Meaning |
+| Type | Parameters | Award |
 | --- | --- | --- |
-| `per_unit` | `{"points":"0.25"}` | `points × value`, per game |
-| `threshold_bonus` | `{"at_least":"100","points":"3"}` | Award `points` once in any game where value ≥ `at_least` |
-| `tiered` | `{"tiers":[["0","0","10"],["1","6","7"],…]}` | Each tier is [min, max, points] for the game value, both ends inclusive. The last tier's max may be `null` |
+| `per_unit` | `points` | Points multiplied by the stat value |
+| `threshold_bonus` | `at_least`, `points` | Flat points if the value reaches the threshold |
+| `tiered` | Non-overlapping tiers `[minimum, maximum, points]` | Flat points in the matching tier, with an optional open upper bound |
+| `stepped` | `points`, positive `step`, and finite rule bounds | `points × floor((value − range_min) / step)` |
 
-Points are computed per game and then summed. A rule on a non-summable stat must be `threshold_bonus` or `tiered`.
+A formula sums distinct base codes with compatible units and positions. Its result is unknown if any base is missing. Configuration validation rejects double-counting when rules independently score a formula and one of its components for the same position. The pinned pack must define the required base stat codes except for documented missing MFL points components.
 
-**BeerGoats rules as recorded** ([PROJECT_INITIALIZATION.md](../../PROJECT_INITIALIZATION.md#verified-historical-requirements-and-results)):
-
-| Rule | stat_code | rule_type | positions | Value |
-| --- | --- | --- | --- | --- |
-| Passing TD | `pass_td` | per_unit | `*` | 5 |
-| RB reception | `rec` | per_unit | `RB` | 0.5 |
-| RB carry | `rush_att` | per_unit | `RB` | 0.25 |
-| WR/TE reception | `rec` | per_unit | `TE,WR` | 1 |
-| WR/TE target | `targets` | per_unit | `TE,WR` | 0.25 |
-| QB reception | `rec` | per_unit | `QB` | **Open** |
-| Yardage, other TDs, turnovers, 2-pt | various | per_unit | | **Open** |
-| Kicking | various | per_unit or tiered | `K` | **Open** (#37 decision 8) |
-| DST categories | various | per_unit or tiered | `DST` | **Open** (#37 decision 8). The archived notes name the categories without point values |
-
-A scoring report lists every stat a league's players record that no rule covers, and every rule marked Open. A score computed with Open rules missing is labeled *partial* everywhere it appears.
+The [BeerGoats rules](beergoats-rules.json) preserve the [MFL event bounds](https://github.com/rstevens26/DraftCompass/issues/45#issuecomment-7665004022), including signed yardage. Field goals and extra points count for team DST. Defensive and return touchdowns are scored together. The points-allowed formula sums `STPA` and `OPA`, and the 14–99 band scores zero at 14–16, then subtracts two points for each complete three-point step. The Phase B sources lack both inputs. Values outside MFL's stated bounds are reported as uncovered and need an MFL comparison before an award can be assumed.
 
 ### 6.2 Roster and draft order
 
-- BeerGoats: 12 teams, 18 active roster spots (12 starters and 6 bench), plus 4 IR slots with `counts_toward_active = 0` (D1, confirmed). The exact starter slots, including the optional second QB slot, are **Open** (#15).
-- Snake order: in an odd round, `round_slot` runs 1 to N; in an even round, it runs N to 1. Traded picks change `current_team_id` only. `original_team_id` is never changed.
-- The owner of a pick is always `current_team_id`.
+- BeerGoats has 12 teams, 18 active roster spots and 4 separate IR spots. The 12 starters comprise one DST and 11 offensive players. Starter bounds are QB 1–2, RB 1–7, WR 2–8, and TE 1–7. The six remaining active spots are bench spots.
+- Starter bounds govern lineup feasibility. Draft eligibility is independently QB, RB, WR, TE, and DST. Confirm rejects an ineligible position or an already full active roster. IR placement is deferred to the desktop advisor.
+- Odd rounds run from slot 1 to N, and even rounds run from N to 1. A trade changes the current owner of an overall pick. The original owner remains recorded. Confirm uses the current owner.
+
+### 6.3 Local and MyFantasyLeague imports
+
+`import-config` accepts the published [local configuration format](phase-c.md) and is the Phase C acceptance path. `import-mfl` reads the public league and scoring rule exports. It combines them with the owner's verified local snake order and final trade ownership. MFL draft results and trade endpoints for this league require authentication. Source rights remain pending [#8](https://github.com/rstevens26/DraftCompass/issues/8).
 
 ## 7. Draft events and replay
 
@@ -395,13 +362,13 @@ A scoring report lists every stat a league's players record that no rule covers,
 | | seq | int | **PK** part | Starts at 1 with no gaps |
 | | submission_id | text | **UQ** (draft_id, submission_id) | |
 | | payload_hash | text | | Section 7.3 |
-| | event_type | text | | `pick_confirmed`. Other types wait on #5 |
+| | event_type | text | | `pick_confirmed`, `pick_corrected`, or `pick_undone` |
 | | overall_pick | int | **FK** (draft.version_id, overall_pick) → `draft_slot_order` | |
 | | team_id | text | **FK** (draft.version_id, team_id) → `fantasy_team` | |
 | | player_uid | text | Cross-file → pinned pack `player` | |
 | | recorded_at | ts | | |
 | | entered_by | text | | `owner`, `import`, `simulation` |
-| | supersedes_seq | int *nullable* | **FK** (draft_id, supersedes_seq) → `draft_event` | Reserved for #5. Always null until #5 is decided |
+| | supersedes_seq | int *nullable* | **FK** (draft_id, supersedes_seq) → `draft_event` | Null on confirmation. Points to the superseded effective event on correction or undo |
 | `recommendation_shown` | draft_id | text | **PK** part · **FK** → `draft` | |
 | | shown_id | text | **PK** part | |
 | | after_seq | int *nullable* | **FK** (draft_id, after_seq) → `draft_event` | Last event the board reflected. **Null** means the board before the first pick, so the physical FK never points at a missing row |
@@ -413,7 +380,7 @@ A scoring report lists every stat a league's players record that no rule covers,
 | | filters | text | | Canonical JSON of the active filters |
 | | shown_at | ts | | |
 
-The FKs through `draft.version_id` are checked by the application in the same transaction, because SQLite cannot express a foreign key through another table. For `pick_confirmed`, the database also enforces **UQ** (draft_id, overall_pick) and **UQ** (draft_id, player_uid).
+The FKs through `draft.version_id` are checked by the application in the same transaction. The log enforces unique (`draft_id`, `submission_id`) and disallows updates or deletes. Pick and player uniqueness are enforced on the effective board. That allows undo followed by a new confirmation without erasing history.
 
 ### 7.2 Opening a draft
 
@@ -423,26 +390,21 @@ Before reading any event, replay:
 2. Recomputes the pack's digest and compares it with `draft.pack_digest`, not with the pack's own `data_pack.digest`. A mismatch stops with a message naming both values.
 3. Checks that every `player_uid` referenced by an event exists in the pinned pack, and is canonical in that pack's own `player_merge` table. Replay never reads the registry, `merges.csv`, or any other file from Git, so a later registry edit cannot change the board for the same events and pack. A missing ID stops with a message naming the event `seq`.
 
-### 7.3 Confirming a pick
+### 7.3 Confirming, correcting, and undoing picks
 
-A confirmation carries `submission_id` (generated once per Confirm action), `expected_overall_pick`, `expected_last_seq`, `team_id`, and `player_uid`. Its `payload_hash` is the SHA-256 of the canonical JSON array `[expected_overall_pick, expected_last_seq, team_id, player_uid]`, so all four fields are part of its retry identity.
+Each request supplies a submission ID, expected last event sequence, overall pick, and team. Confirmation and correction also supply the player. Correction and undo name the target event sequence. The retry digest covers the event type and all supplied fields other than the submission ID, which is the lookup key within the draft.
 
-Checks run in one write transaction (`BEGIN IMMEDIATE`):
+A `BEGIN IMMEDIATE` transaction validates the pinned pack and league config, then checks the submission ID. An identical retry returns the accepted sequence with no new event. Changing a field under the same ID returns a conflict. A new request with a stale expected sequence is rejected.
 
-1. If a `draft_event` already has this `submission_id`: if `payload_hash` matches, return its original result (accepted, with its `seq`) and write nothing. If it differs in any field, including `expected_last_seq`, reject with `conflict`.
-2. Reject with `stale` if `expected_last_seq` is not the current last `seq`.
-3. Reject with `out_of_order` if `expected_overall_pick` is not the on-clock pick.
-4. Reject with `wrong_owner` if `team_id` is not that pick's `current_team_id`.
-5. Reject with `unknown_player` if `player_uid` is not in the pinned pack.
-6. Reject with `noncanonical_player` if `player_uid` is not canonical in the pinned pack (3.15). The app always offers canonical IDs, so two IDs for one player can never both be drafted.
-7. Reject with `already_drafted` if `player_uid` has already been picked.
-8. Otherwise append the event with `seq = last + 1` and its `payload_hash`, then commit.
+- **Confirm** has to match the on-clock pick and its current owner. The player must be available, canonical, and eligible, and the team needs an active roster spot.
+- **Correct** targets one effective pick and replaces its player. The team and number remain fixed, later picks remain in place, and the clock stays where it was. A player already on the effective board is rejected.
+- **Undo** targets the highest effective pick. It frees the player and returns the clock to that number. The earlier event stays in the log.
 
-**Invariant: a rejected confirmation changes nothing.** It writes no row to `workspace.sqlite`, so the board, the events, and the file are unchanged, which matches the Phase 1 exit criterion. The rejection reason is returned to the caller only. Retrying a rejected submission re-runs the checks. Because nothing changed, it gets the same rejection. If another pick has been confirmed in between, it is rejected as `stale`, because its `expected_last_seq` is out of date. A durable record of rejected attempts would need Rob to restate the Phase 1 criterion, and is not part of this contract.
+Only an accepted request appends an event and commits. Rejection leaves the effective board and workspace tables unchanged. Retrying a rejected request runs the checks again.
 
 ### 7.4 Replay
 
-The board is the result of applying `pick_confirmed` events in `seq` order to an empty board built from the config version and pack. Replay must give the same board after a restart, on any machine, from the same workspace and pack. Correction, undo, and restart events are **Open** (#5).
+Reopening validates the pinned pack and config, starts from an empty board and applies events in sequence. Earlier picks superseded by correction or undo remain in history. Boards are reconstructed from the effective events and can be restored on another machine by copying the workspace and the exact pack together. Phase C reserves the `recommendation_shown` table for Phase D.
 
 ## 8. Derived results
 
@@ -491,12 +453,9 @@ The build report lists counts for matched by ID, matched by alias, matched by na
 | Desktop UI framework and executable packaging | #11 |
 | Sources and their rights | #37 decisions 3 and 4, #8, [sources.md](sources.md) |
 | Dated-archive evidence for ADP availability, snapshot compatibility | #10 |
-| Draft platform and pick import | #37 decision 5, #4 |
-| Real data in Git | #37 decision 7 |
-| DST, K, and other unrecorded scoring values | #37 decision 8 |
+| MFL order/trade authentication and live pick sync | #4, #8 |
+| Real-data STPA/OPA coverage and out-of-range behavior | #37 decision 8, #45 |
 | Mid-draft pack switching | #37 decision 9 |
-| Exact starter slots | #15 |
-| Corrections, undo, restart | #5 |
 | Label thresholds, snapshot compatibility | #10 |
 
 ## 12. Traceability
@@ -522,5 +481,5 @@ The build report lists counts for matched by ID, matched by alias, matched by na
 | **Phase 1:** full roster and availability state after every pick | 7.4 |
 | **Phase 1:** duplicate and out-of-order picks fail with zero state change | 7.3 (invariant: no workspace write) |
 | **Phase 1:** confirmed picks append events; replay after restart gives the same board | 7.1, 7.4 |
-| **Phase 1:** corrections preserve events and replay correctly | 7.1 `supersedes_seq`, **Open** (#5) |
+| **Phase 1:** corrections preserve events and replay correctly | 7.3–7.4 |
 | **Phase 1:** hand-calculated scoring for every approved rule and flexible lineup constraint | 6.1, 6.2, [worked-example.md](worked-example.md). The flexible lineup waits on #15 |

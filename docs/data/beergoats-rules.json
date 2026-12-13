@@ -1,0 +1,540 @@
+{
+  "active_roster_size": 18,
+  "ir_slots": 4,
+  "starter_total": 12,
+  "offense_starter_total": 11,
+  "draft_positions": [
+    "QB",
+    "RB",
+    "WR",
+    "TE",
+    "DST"
+  ],
+  "lineup": [
+    {
+      "position": "QB",
+      "min": 1,
+      "max": 2
+    },
+    {
+      "position": "RB",
+      "min": 1,
+      "max": 7
+    },
+    {
+      "position": "WR",
+      "min": 2,
+      "max": 8
+    },
+    {
+      "position": "TE",
+      "min": 1,
+      "max": 7
+    },
+    {
+      "position": "DST",
+      "min": 1,
+      "max": 1
+    }
+  ],
+  "scoring_rules": [
+    {
+      "rule_id": "pass_td:QB,RB,TE,WR:0:10",
+      "stat_code": "pass_td",
+      "rule_type": "per_unit",
+      "positions": [
+        "QB",
+        "RB",
+        "TE",
+        "WR"
+      ],
+      "range_min": "0",
+      "range_max": "10",
+      "params": {
+        "points": "5"
+      }
+    },
+    {
+      "rule_id": "pass_yd:QB,RB,TE,WR:-50:999",
+      "stat_code": "pass_yd",
+      "rule_type": "per_unit",
+      "positions": [
+        "QB",
+        "RB",
+        "TE",
+        "WR"
+      ],
+      "range_min": "-50",
+      "range_max": "999",
+      "params": {
+        "points": ".04"
+      }
+    },
+    {
+      "rule_id": "pass_2pt:QB,RB,TE,WR:0:10",
+      "stat_code": "pass_2pt",
+      "rule_type": "per_unit",
+      "positions": [
+        "QB",
+        "RB",
+        "TE",
+        "WR"
+      ],
+      "range_min": "0",
+      "range_max": "10",
+      "params": {
+        "points": "2"
+      }
+    },
+    {
+      "rule_id": "rush_td:QB,RB,TE,WR:0:10",
+      "stat_code": "rush_td",
+      "rule_type": "per_unit",
+      "positions": [
+        "QB",
+        "RB",
+        "TE",
+        "WR"
+      ],
+      "range_min": "0",
+      "range_max": "10",
+      "params": {
+        "points": "6"
+      }
+    },
+    {
+      "rule_id": "rush_yd:QB,RB,TE,WR:-50:999",
+      "stat_code": "rush_yd",
+      "rule_type": "per_unit",
+      "positions": [
+        "QB",
+        "RB",
+        "TE",
+        "WR"
+      ],
+      "range_min": "-50",
+      "range_max": "999",
+      "params": {
+        "points": ".1"
+      }
+    },
+    {
+      "rule_id": "rush_2pt:QB,RB,TE,WR:0:10",
+      "stat_code": "rush_2pt",
+      "rule_type": "per_unit",
+      "positions": [
+        "QB",
+        "RB",
+        "TE",
+        "WR"
+      ],
+      "range_min": "0",
+      "range_max": "10",
+      "params": {
+        "points": "2"
+      }
+    },
+    {
+      "rule_id": "rec_td:QB,RB,TE,WR:0:10",
+      "stat_code": "rec_td",
+      "rule_type": "per_unit",
+      "positions": [
+        "QB",
+        "RB",
+        "TE",
+        "WR"
+      ],
+      "range_min": "0",
+      "range_max": "10",
+      "params": {
+        "points": "6"
+      }
+    },
+    {
+      "rule_id": "rec_yd:QB,RB,TE,WR:-50:999",
+      "stat_code": "rec_yd",
+      "rule_type": "per_unit",
+      "positions": [
+        "QB",
+        "RB",
+        "TE",
+        "WR"
+      ],
+      "range_min": "-50",
+      "range_max": "999",
+      "params": {
+        "points": ".1"
+      }
+    },
+    {
+      "rule_id": "rec_2pt:QB,RB,TE,WR:0:10",
+      "stat_code": "rec_2pt",
+      "rule_type": "per_unit",
+      "positions": [
+        "QB",
+        "RB",
+        "TE",
+        "WR"
+      ],
+      "range_min": "0",
+      "range_max": "10",
+      "params": {
+        "points": "2"
+      }
+    },
+    {
+      "rule_id": "pass_int:QB,RB:0:10",
+      "stat_code": "pass_int",
+      "rule_type": "per_unit",
+      "positions": [
+        "QB",
+        "RB"
+      ],
+      "range_min": "0",
+      "range_max": "10",
+      "params": {
+        "points": "-1"
+      }
+    },
+    {
+      "rule_id": "rush_att:RB:0:99",
+      "stat_code": "rush_att",
+      "rule_type": "per_unit",
+      "positions": [
+        "RB"
+      ],
+      "range_min": "0",
+      "range_max": "99",
+      "params": {
+        "points": ".25"
+      }
+    },
+    {
+      "rule_id": "rec:RB:0:99",
+      "stat_code": "rec",
+      "rule_type": "per_unit",
+      "positions": [
+        "RB"
+      ],
+      "range_min": "0",
+      "range_max": "99",
+      "params": {
+        "points": ".5"
+      }
+    },
+    {
+      "rule_id": "rec:TE,WR:0:99",
+      "stat_code": "rec",
+      "rule_type": "per_unit",
+      "positions": [
+        "TE",
+        "WR"
+      ],
+      "range_min": "0",
+      "range_max": "99",
+      "params": {
+        "points": "1"
+      }
+    },
+    {
+      "rule_id": "targets:TE,WR:0:99",
+      "stat_code": "targets",
+      "rule_type": "per_unit",
+      "positions": [
+        "TE",
+        "WR"
+      ],
+      "range_min": "0",
+      "range_max": "99",
+      "params": {
+        "points": ".25"
+      }
+    },
+    {
+      "rule_id": "fumbles_lost:QB,RB,TE,WR:0:10",
+      "stat_code": "fumbles_lost",
+      "rule_type": "per_unit",
+      "positions": [
+        "QB",
+        "RB",
+        "TE",
+        "WR"
+      ],
+      "range_min": "0",
+      "range_max": "10",
+      "params": {
+        "points": "-2"
+      }
+    },
+    {
+      "rule_id": "dst_points_allowed:DST:0:0",
+      "stat_code": "dst_points_allowed",
+      "rule_type": "tiered",
+      "positions": [
+        "DST"
+      ],
+      "range_min": "0",
+      "range_max": "0",
+      "params": {
+        "tiers": [
+          [
+            "0",
+            "0",
+            "12"
+          ]
+        ]
+      }
+    },
+    {
+      "rule_id": "dst_points_allowed:DST:1:3",
+      "stat_code": "dst_points_allowed",
+      "rule_type": "tiered",
+      "positions": [
+        "DST"
+      ],
+      "range_min": "1",
+      "range_max": "3",
+      "params": {
+        "tiers": [
+          [
+            "1",
+            "3",
+            "9"
+          ]
+        ]
+      }
+    },
+    {
+      "rule_id": "dst_points_allowed:DST:4:9",
+      "stat_code": "dst_points_allowed",
+      "rule_type": "tiered",
+      "positions": [
+        "DST"
+      ],
+      "range_min": "4",
+      "range_max": "9",
+      "params": {
+        "tiers": [
+          [
+            "4",
+            "9",
+            "6"
+          ]
+        ]
+      }
+    },
+    {
+      "rule_id": "dst_points_allowed:DST:10:13",
+      "stat_code": "dst_points_allowed",
+      "rule_type": "tiered",
+      "positions": [
+        "DST"
+      ],
+      "range_min": "10",
+      "range_max": "13",
+      "params": {
+        "tiers": [
+          [
+            "10",
+            "13",
+            "3"
+          ]
+        ]
+      }
+    },
+    {
+      "rule_id": "dst_points_allowed:DST:14:99",
+      "stat_code": "dst_points_allowed",
+      "rule_type": "stepped",
+      "positions": [
+        "DST"
+      ],
+      "range_min": "14",
+      "range_max": "99",
+      "params": {
+        "points": "-2",
+        "step": "3"
+      }
+    },
+    {
+      "rule_id": "team_fg_made:DST:0:10",
+      "stat_code": "team_fg_made",
+      "rule_type": "per_unit",
+      "positions": [
+        "DST"
+      ],
+      "range_min": "0",
+      "range_max": "10",
+      "params": {
+        "points": "3"
+      }
+    },
+    {
+      "rule_id": "team_fg_missed:DST:0:10",
+      "stat_code": "team_fg_missed",
+      "rule_type": "per_unit",
+      "positions": [
+        "DST"
+      ],
+      "range_min": "0",
+      "range_max": "10",
+      "params": {
+        "points": "-1"
+      }
+    },
+    {
+      "rule_id": "team_pat_made:DST:0:10",
+      "stat_code": "team_pat_made",
+      "rule_type": "per_unit",
+      "positions": [
+        "DST"
+      ],
+      "range_min": "0",
+      "range_max": "10",
+      "params": {
+        "points": "1"
+      }
+    },
+    {
+      "rule_id": "team_pat_missed:DST:0:10",
+      "stat_code": "team_pat_missed",
+      "rule_type": "per_unit",
+      "positions": [
+        "DST"
+      ],
+      "range_min": "0",
+      "range_max": "10",
+      "params": {
+        "points": "-1"
+      }
+    },
+    {
+      "rule_id": "def_fum_rec:DST:0:10",
+      "stat_code": "def_fum_rec",
+      "rule_type": "per_unit",
+      "positions": [
+        "DST"
+      ],
+      "range_min": "0",
+      "range_max": "10",
+      "params": {
+        "points": "2"
+      }
+    },
+    {
+      "rule_id": "def_int:DST:0:10",
+      "stat_code": "def_int",
+      "rule_type": "per_unit",
+      "positions": [
+        "DST"
+      ],
+      "range_min": "0",
+      "range_max": "10",
+      "params": {
+        "points": "2"
+      }
+    },
+    {
+      "rule_id": "def_fg_block:DST:0:10",
+      "stat_code": "def_fg_block",
+      "rule_type": "per_unit",
+      "positions": [
+        "DST"
+      ],
+      "range_min": "0",
+      "range_max": "10",
+      "params": {
+        "points": "1"
+      }
+    },
+    {
+      "rule_id": "def_punt_block:DST:0:10",
+      "stat_code": "def_punt_block",
+      "rule_type": "per_unit",
+      "positions": [
+        "DST"
+      ],
+      "range_min": "0",
+      "range_max": "10",
+      "params": {
+        "points": "1"
+      }
+    },
+    {
+      "rule_id": "def_pat_block:DST:0:10",
+      "stat_code": "def_pat_block",
+      "rule_type": "per_unit",
+      "positions": [
+        "DST"
+      ],
+      "range_min": "0",
+      "range_max": "10",
+      "params": {
+        "points": "1"
+      }
+    },
+    {
+      "rule_id": "def_sack:DST:0:25",
+      "stat_code": "def_sack",
+      "rule_type": "per_unit",
+      "positions": [
+        "DST"
+      ],
+      "range_min": "0",
+      "range_max": "25",
+      "params": {
+        "points": "1"
+      }
+    },
+    {
+      "rule_id": "def_safety:DST:0:10",
+      "stat_code": "def_safety",
+      "rule_type": "per_unit",
+      "positions": [
+        "DST"
+      ],
+      "range_min": "0",
+      "range_max": "10",
+      "params": {
+        "points": "4"
+      }
+    },
+    {
+      "rule_id": "dst_total_td:DST:0:10",
+      "stat_code": "dst_total_td",
+      "rule_type": "per_unit",
+      "positions": [
+        "DST"
+      ],
+      "range_min": "0",
+      "range_max": "10",
+      "params": {
+        "points": "6"
+      }
+    }
+  ],
+  "formulas": [
+    {
+      "stat_code": "dst_points_allowed",
+      "unit": "points",
+      "positions": [
+        "DST"
+      ],
+      "inputs": [
+        "stpa",
+        "opa"
+      ]
+    },
+    {
+      "stat_code": "dst_total_td",
+      "unit": "count",
+      "positions": [
+        "DST"
+      ],
+      "inputs": [
+        "def_td",
+        "st_td"
+      ]
+    }
+  ]
+}

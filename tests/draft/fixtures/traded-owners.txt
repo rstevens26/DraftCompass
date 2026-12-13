@@ -1,0 +1,8 @@
+# Expected owners after the two archived trades, using synthetic franchise IDs.
+# Each line is one snake round. The sixth line stops at overall pick 69.
+01 02 03 09 05 06 07 09 09 10 11 12
+12 11 10 04 08 07 06 05 04 03 02 01
+01 02 03 04 05 06 07 08 04 10 11 12
+12 11 10 08 08 07 06 05 04 03 02 01
+01 02 03 08 05 06 07 08 08 10 11 12
+12 11 10 08 08 07 06 05 04
