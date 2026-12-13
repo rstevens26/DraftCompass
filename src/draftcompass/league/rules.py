@@ -3,7 +3,7 @@
 from collections import defaultdict
 from decimal import Decimal, InvalidOperation, ROUND_FLOOR
 
-from draftcompass.data.inputs import DataError, required
+from draftcompass.data.inputs import DataError, json_line, required, sha256
 from draftcompass.data.mapping import PLAYER_STATS, TEAM_STATS
 from draftcompass.data.registry import PLAYER_POSITIONS
 
@@ -151,7 +151,17 @@ def validate_rules(rules, formulas, eligible):
     for position, code in used:
         if code in formulas and any((position, part) in used for part in formulas[code]["inputs"]):
             raise DataError(f"Scoring would count both {code} and a component for {position}")
-    return sorted(result, key=lambda row: row["rule_id"])
+    # The provider can group identical awards by any set of positions. Use the
+    # effective position-specific award as the identity in the stored config.
+    canonical = []
+    for row in result:
+        semantics = {key: value for key, value in row.items() if key not in ("rule_id", "positions")}
+        for position in row["positions"]:
+            rule = {**semantics, "positions": [position]}
+            digest = sha256(json_line(rule))[:12]
+            rule["rule_id"] = f"{rule['stat_code']}:{position}:{rule['rule_type']}:{digest}"
+            canonical.append(rule)
+    return sorted(canonical, key=lambda row: row["rule_id"])
 
 
 def evaluate(rule, value):

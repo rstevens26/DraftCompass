@@ -324,6 +324,8 @@ All tables live in the workspace. Import creates an immutable content-addressed 
 
 Rules apply per game to their listed positions, with inclusive bounds. The report flags missing values and values outside applicable ranges, and marks the points computed from available values as partial.
 
+The workspace stores one rule per applicable position. Stable rule IDs use the stat code, position, rule type, and a hash of the normalized bounds and parameters. Grouped and position-by-position inputs produce the same scoring rules and semantic digest.
+
 | Type | Parameters | Award |
 | --- | --- | --- |
 | `per_unit` | `points` | Points multiplied by the stat value |

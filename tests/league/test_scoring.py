@@ -137,6 +137,8 @@ def test_mfl_shape_local_config_semantic_parity_and_cli(tmp_path, league_config)
     mfl_full, mfl_meaning = config_digests(mfl)
     assert mfl_meaning == local_meaning
     assert mfl_full != local_full
+    assert len(mfl["scoring_rules"]) == 65
+    assert mfl["scoring_rules"] == local["scoring_rules"]
     workspace = tmp_path / "local workspace.sqlite"
     assert main(["--workspace", str(workspace), "import-mfl", "--responses", str(captures),
                  "--season", "2026", "--league", "9000", "--owner-team", "04", "--order", str(draft_order)]) == 0
