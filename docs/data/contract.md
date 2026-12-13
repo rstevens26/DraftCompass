@@ -11,14 +11,14 @@ Contents: [1 Data kinds](#1-data-kinds-and-where-they-live) · [2 Conventions](#
 | Kind | Examples | Writer | Store | Mutable? |
 | --- | --- | --- | --- | --- |
 | Raw source files | nflverse CSVs, ADP JSON | `fetch` | Local raw cache plus `manifest.json` | Never edited; new versions are new files |
-| Reference data | Players, IDs, stats, ADP | `build` | `datapack-<pack_id>.sqlite` (**Proposed**, #37 decision 2) | Immutable once built |
-| Identity registry | DraftCompass player IDs | `register`, through a reviewed pull request | `data/registry/players.csv` in Git | Append-only by review |
-| Manual overrides | Name aliases, team aliases | People, through a reviewed pull request | `data/registry/*.csv` in Git | By review |
+| Reference data | Players, IDs, stats, ADP | `build` | `datapack-<pack_id>.sqlite` | Immutable once built |
+| Identity registry | DraftCompass player IDs | `register` | Local data directory, outside Git | IDs are append-only |
+| Manual overrides | Name aliases and player merges | `register` with reviewed local inputs | Local data directory, outside Git | Versioned by content hash |
 | League configuration | Roster slots, scoring, draft order | Owner | `workspace.sqlite` (**Proposed**) | Versioned; a used version is frozen |
 | Draft events | Confirmed picks | Owner, through the app | `workspace.sqlite` | Append-only |
 | Derived results | Board, scored points, labels | Computed | Memory, or a cache keyed by its inputs | Disposable |
 
-Real provider data is not committed to Git unless #37 decision 7 and the source's terms allow it ([sources.md](sources.md)). The registry CSVs hold DraftCompass's own IDs and the external IDs needed to resolve them.
+The registry CSVs hold DraftCompass's own IDs and the external IDs needed to resolve them. The Git repository holds synthetic fixtures. The local registry and offline archive path were approved in [#41 Revision 2](https://github.com/rstevens26/DraftCompass/issues/41#issuecomment-7664607746). See [Phase B commands](phase-b.md) and [source rights](sources.md).
 
 ## 2. Conventions
 
@@ -47,11 +47,11 @@ Every table in this section lives in one pack. The pack's own identity is in `da
 | Column | Type | Notes |
 | --- | --- | --- |
 | pack_id | text **FK** → `data_pack` | Excluded from the digest (section 5), because it is derived from it |
-| input_kind | text | `stat_dataset`, `adp_snapshot`, `registry`, `registry_merges`, `alias_overrides` |
-| input_id | text | `dataset_id`, `snapshot_id`, or the Git blob SHA of the registry, merges, or override file |
+| input_kind | text | `stat_dataset`, `adp_snapshot`, `source_file`, `registry`, `registry_merges`, `alias_overrides` |
+| input_id | text | Dataset or snapshot ID, cache ID for another raw input, or SHA-256 of the normalized local registry, merge, or alias CSV |
 | | | **PK** (pack_id, input_kind, input_id) |
 
-The registry, merges, and override files named here are copied into the pack (`player`, `player_merge`, `player_alias`). Replay never reads them from Git (section 7.2).
+The pack stores the data from the pinned registry, merge, and alias versions in `player`, `player_merge`, and `player_alias`. Replay uses those tables (section 7.2).
 
 ### 3.3 `source_file`
 
@@ -62,7 +62,7 @@ One row per raw file the build read.
 | file_sha256 | text **PK** | Hash of the raw bytes |
 | source_id | text | Key into [sources.md](sources.md), for example `nflverse.stats_player_week` |
 | url | text | Where it was fetched |
-| retrieved_at | ts | Excluded from the digest (section 5) |
+| retrieved_at | ts *nullable* | Exact acquisition time, unknown for the documented August archive. Excluded from the digest (section 5) |
 | license_ref | text | Section anchor in sources.md |
 | byte_count | int | |
 
@@ -163,7 +163,7 @@ A source correction arrives as a new file and therefore a new `dataset_id`. The 
 | value | dec(2) | |
 | | | **PK** (dataset_id, player_uid, game_id, stat_code) |
 
-Season values are derived only for `summable = 1` stats, filtered by `season_type`. Regular season and postseason are never combined unless a scoring rule asks for it.
+Season values are derived only for `summable = 1` stats, filtered by `season_type`. Regular season and postseason are never combined unless a scoring rule asks for it. An unknown game fact has no row and is counted in the build report. An explicit zero is stored when the source supplies zero.
 
 ### 3.12 `adp_snapshot`
 
@@ -174,7 +174,7 @@ Season values are derived only for `summable = 1` stats, filtered by `season_typ
 | platform | text *nullable* | Platform the drafts came from, if the source says |
 | scoring_format | text | As the source names it, for example `ppr` |
 | team_count | int | |
-| observed_at | ts | The time the source says the ADP describes |
+| observed_at | ts *nullable* | The time the source says the ADP describes. Unknown for the documented August archive |
 | window_start, window_end | date *nullable* | Collection window, if published |
 | sample_size | int *nullable* | |
 | file_sha256 | text **FK** → `source_file` | |
@@ -198,18 +198,19 @@ The snapshot payload carries no retrieval time. When DraftCompass held the snaps
 
 ### 3.14 `snapshot_availability` (provenance, outside the digest)
 
-An immutable record of when DraftCompass first held a snapshot's exact bytes. It is written once by `fetch` into the raw-cache manifest and copied into the pack. It is never updated: a re-fetch of the same bytes keeps the earlier record.
+An immutable acquisition record for a snapshot's exact bytes. `fetch` or `import-archive` writes it into the local raw-cache manifest, and `build` copies it into the pack. A repeated acquisition of the same bytes keeps the first record.
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | snapshot_id | text **PK** → `adp_snapshot` | |
 | file_sha256 | text | Must equal the snapshot's `file_sha256` |
-| held_since | ts | First time DraftCompass held these bytes |
-| evidence_kind | text | `fetched_by_draftcompass`. `dated_archive` is **Open** (#10): what makes an archive's date trustworthy is not yet defined |
+| held_since | ts *nullable* | First time DraftCompass held the live bytes. Null for the documented August archive |
+| evidence_kind | text | `fetched_by_draftcompass` or `dated_archive`. Using archive dates as historical eligibility evidence remains **Open** (#10) |
 | evidence_ref | text | Manifest entry or archive reference |
-| record_digest | text | SHA-256 of the canonical JSON array `[snapshot_id, file_sha256, held_since, evidence_kind, evidence_ref]` (section 5 value and JSON rules, one line, ending `\n`). It does not cover itself |
+| imported_at | ts *nullable* | Actual local import time for a dated archive. Null for live fetches |
+| record_digest | text | SHA-256 of the canonical JSON array `[snapshot_id, file_sha256, held_since, evidence_kind, evidence_ref, imported_at]` (section 5 value and JSON rules, one line, ending `\n`) |
 
-**Consistency.** A snapshot whose `observed_at` is later than its `held_since` claims to describe a time after DraftCompass held it. The build fails on such a snapshot, and §9 never treats it as eligible.
+**Consistency.** Live snapshots require exact `observed_at` and `held_since`, with `observed_at ≤ held_since`. A documented archive records the source date range in `evidence_ref` and the local import instant in `imported_at`. Its exact `observed_at`, `retrieved_at`, and `held_since` are null.
 
 **When the record digest is checked.** `build` recomputes `record_digest` for every row and fails on a mismatch. An evaluation run recomputes it for the snapshot it selects and compares the result with the value pinned in its own run record. A mismatch stops the run.
 
@@ -220,7 +221,7 @@ An immutable record of when DraftCompass first held a snapshot's exact bytes. It
 | old_uid | text **PK** → `player` | |
 | merged_into | text **FK** → `player` | |
 
-Copied from `data/registry/merges.csv` at build time. It applies only within this pack. Both endpoints are rows in `player`. A merged ID stays in the registry and in `player`, so old events still resolve.
+Copied from the pinned local merge CSV at build time. It applies only within this pack. Both endpoints are rows in `player`. A merged ID stays in the registry and in `player`, so old events still resolve.
 
 Rules, checked by registry validation (4.2):
 
@@ -234,7 +235,7 @@ The **canonical ID** of a player is `merged_into` if the player has a merge row,
 
 ### 4.1 Registry file
 
-`data/registry/players.csv`, committed to Git. Columns: `player_uid, kind, display_name, position, birth_date, gsis_id, sleeper_id, created_in`. `created_in` is the pull request number that added the row.
+The registry lives under `registry/` in the local data directory. Its normalized player, alias, and merge CSVs are pinned by SHA-256. `current.json` identifies the three current versions. `backup-registry` copies their hashes and the retained version files. Player columns are `player_uid, kind, display_name, position, birth_date, gsis_id, sleeper_id, created_in`. `created_in` records the pinned player directory input that first registered the ID, or `nfl-team-codes` for team defenses.
 
 `player_uid` format: `dc-` followed by six digits, allocated sequentially (`dc-000001`). Team defenses use `dst-<TEAM>`.
 
@@ -242,20 +243,20 @@ The **canonical ID** of a player is `merged_into` if the player has a merge row,
 
 | Operation | Reads | Writes | On an unknown player |
 | --- | --- | --- | --- |
-| `register` | Raw cache, registry | A proposed registry change, for review in a pull request | Proposes a new row with candidate matches listed. Allocates the next ID |
+| `register` | Pinned raw sources, current registry, reviewed local overrides | An atomic local registry update and aggregate diagnostics | Allocates the next ID for an unambiguous identity. Reports candidates when a reviewed alias is needed |
 | `build` | Raw cache, registry, overrides | A new pack only | **Fails.** The report lists each unresolved record and its candidates |
 | `fetch` | Network | Raw cache and manifest | Not applicable |
 
 - `build` never writes the registry. A cache-only rebuild, a repeat rebuild, and a failed build all leave it unchanged.
-- Two parallel `register` runs may both propose the same next ID. Git conflicts alone do not guarantee this is caught, because two rows can merge cleanly. Every `register` and every `build` therefore runs **registry validation**: `player_uid` is unique, each (source, external ID) pair is unique, and every merge row satisfies the rules in 3.15 (both endpoints present, no self-merge, one target, no chains or cycles). A failure blocks the pull request or the build.
-- An ID is never deleted, reassigned, or reused. A duplicate discovered later is merged by adding a row to `data/registry/merges.csv`. That affects only packs built afterward. An existing pack, and every draft pinned to it, keeps the merges it was built with (3.15).
+- `register` holds an exclusive lock while it validates and publishes the current versions. `register` and `build` validate unique player IDs, unique (source, external ID) pairs and the merge constraints in 3.15. A failed registry validation prevents publication.
+- An ID is never deleted, reassigned, or reused. A duplicate discovered later is merged in a new local merge CSV version. An existing pack, and every draft pinned to it, keeps the merges it was built with (3.15).
 
 ### 4.3 Resolution order and name normalization
 
 A source record resolves, in order, by:
 
 1. A source-qualified external ID found in `player_external_id`.
-2. An explicit row in `data/registry/aliases.csv`.
+2. An explicit row in the pinned local alias CSV.
 3. Normalized name plus position, only if exactly one player matches. Team and birth date break ties only if the result is still exactly one.
 
 Zero matches or more than one match fails the build. A normalized name never identifies a player on its own.
@@ -303,7 +304,7 @@ The digest makes an identical rebuild from the same cache give the same `pack_id
 
 Its digest is `2e1e1ac5d95147a537707a32a78e0eda42ad2e360d5158c1773862ba02b1ae48`. Builders must reproduce this value before hashing a real pack.
 
-**Build atomicity.** Build to `datapack-<tmp>.sqlite.partial`, close every handle, compute and verify the digest, then rename to `datapack-<pack_id>.sqlite`. Reopen the result read-only (`mode=ro` URI). An interrupted build leaves only a `.partial` file, which is ignored and may be deleted. Use Python's standard `sqlite3` module and `pathlib` paths (**Proposed**, #37 decision 2).
+**Build atomicity.** Build and compute the digest in a `datapack-<tmp>.sqlite.partial` file. Close the writable handle, verify by reopening read-only, then rename to `datapack-<pack_id>.sqlite` and verify again in read-only mode. An interrupted build may leave a `.partial` file, which is ignored. An existing pack with the same verified digest keeps its original build timestamp and availability record. Python's standard `sqlite3` module and `pathlib` paths handle the database and filenames.
 
 ## 6. League configuration
 
@@ -458,7 +459,7 @@ Labels are **Likely gone**, **Toss-up**, and **Likely there** (D5). Their thresh
 
 For a historical draft that started at time `T`:
 
-1. **Eligibility gate.** A snapshot is eligible only if its `snapshot_availability.held_since < T` with `evidence_kind = fetched_by_draftcompass`, and its `observed_at ≤ held_since` (3.14). That is evidence that DraftCompass held the exact bytes before the draft. `observed_at` alone is not evidence. Snapshots evidenced only by a dated archive stay ineligible until #10 defines that evidence. The snapshot's `scoring_format` and `team_count` must also match the league, unless a documented compatibility rule allows the difference (**Open**, #10).
+1. **Eligibility gate.** A snapshot is eligible only if it has both exact timestamps with `observed_at ≤ held_since < T` and `evidence_kind = fetched_by_draftcompass` (3.14). The August archive may be used for the reference-pack milestone. It is ineligible for historical evaluation. The snapshot's `scoring_format` and `team_count` must also match the league, unless a documented compatibility rule allows the difference (**Open**, #10).
 2. **Ranking.** Among eligible snapshots, use the latest `observed_at`. Break a tie by the later `held_since`, then by `snapshot_id` in code-point order. Because `held_since` is never updated (3.14), re-fetching an older snapshot cannot make it win.
 3. **Missing data.** If no snapshot is eligible, replay returns `no_eligible_adp_snapshot`. The draft is excluded from evaluation, with that reason recorded. A later snapshot is never substituted.
 4. **Pinning.** An evaluation run records the chosen `snapshot_id` and its `snapshot_availability.record_digest`, so the availability evidence is integrity-pinned separately from the pack digest.
@@ -475,7 +476,7 @@ A held-out draft's outcome never selects, creates, or updates its own input snap
 | Identity | Every ADP entry and stat row resolves to exactly one `player_uid` (4.3) |
 | Uniqueness | Every PK and UQ in section 3 holds |
 | Registry | The registry validation in 4.2 and the merge rules in 3.15 pass |
-| Provenance | Every `adp_snapshot` has exactly one `snapshot_availability` row whose `file_sha256` matches, whose recomputed `record_digest` matches, and whose `held_since` is not earlier than the snapshot's `observed_at` |
+| Provenance | Every `adp_snapshot` has exactly one `snapshot_availability` row whose `file_sha256` and recomputed `record_digest` match. Live and archive times follow 3.14 |
 | ADP order | Within a snapshot, `adp` does not decrease as `source_rank` increases. Ties are kept in source order |
 | Teams | 32 teams in `nfl_team`. Every DST entity maps to one |
 | Reconciliation | For every player in a published season-summary file, derived summable totals equal the source totals |
@@ -487,7 +488,7 @@ The build report lists counts for matched by ID, matched by alias, matched by na
 
 | Item | Decided by |
 | --- | --- |
-| Storage engine, language, test framework | #37 decision 2, #11 |
+| Desktop UI framework and executable packaging | #11 |
 | Sources and their rights | #37 decisions 3 and 4, #8, [sources.md](sources.md) |
 | Dated-archive evidence for ADP availability, snapshot compatibility | #10 |
 | Draft platform and pick import | #37 decision 5, #4 |

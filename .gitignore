@@ -1,0 +1,12 @@
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.venv/
+build/
+dist/
+/data/
+/raw/
+/registry/
+/packs/
+/reports/
+*.sqlite*
