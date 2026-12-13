@@ -97,36 +97,59 @@ class DraftBoard:
         }
 
 
-@contextmanager
-def draft_context(conn, draft_id, pack_path=None):
+def draft_row(conn, draft_id):
     row = conn.execute("SELECT * FROM draft WHERE draft_id = ?", (draft_id,)).fetchone()
     if not row:
         raise MissingInput(f"Unknown draft: {draft_id}")
+    return row
+
+
+@contextmanager
+def draft_pack(row, pack_path=None):
     path = pack_path if pack_path is not None else data_directory() / "packs" / f"datapack-{row['pack_id']}.sqlite"
     if not path.is_file():
-        raise MissingInput(f"Draft {draft_id} needs data pack {row['pack_id']}. Restore it from backup or the raw cache")
+        raise MissingInput(f"Draft {row['draft_id']} needs data pack {row['pack_id']}. Restore it from backup or the raw cache")
     with closing(open_pack(path, row["pack_digest"])) as pack_db:
         pack_id = pack_db.execute("SELECT pack_id FROM data_pack").fetchone()[0]
         if pack_id != row["pack_id"]:
-            raise DataError(f"Draft {draft_id} expects pack {row['pack_id']}, found {pack_id}")
+            raise DataError(f"Draft {row['draft_id']} expects pack {row['pack_id']}, found {pack_id}")
+        yield pack_db
+
+
+def board_from_pack(config, pack_db):
+    validate_pack_stats(config, pack_db)
+    players = {
+        uid: (name, position) for uid, name, position in pack_db.execute(
+            "SELECT player_uid, display_name, position FROM player"
+        )
+    }
+    noncanonical = {uid for uid, in pack_db.execute("SELECT old_uid FROM player_merge")}
+    return DraftBoard(config, players, noncanonical)
+
+
+@contextmanager
+def draft_context(conn, draft_id, pack_path=None):
+    row = draft_row(conn, draft_id)
+    with draft_pack(row, pack_path) as pack_db:
         config = load_config(conn, row["version_id"])
-        validate_pack_stats(config, pack_db)
-        players = {
-            uid: (name, position) for uid, name, position in pack_db.execute(
-                "SELECT player_uid, display_name, position FROM player"
-            )
-        }
-        noncanonical = {uid for uid, in pack_db.execute("SELECT old_uid FROM player_merge")}
-        yield row, DraftBoard(config, players, noncanonical)
+        yield row, board_from_pack(config, pack_db)
 
 
-def rebuild(conn, draft_id, board):
-    for row in conn.execute("SELECT * FROM draft_event WHERE draft_id = ? ORDER BY seq", (draft_id,)):
+def draft_events(conn, draft_id):
+    return conn.execute("SELECT * FROM draft_event WHERE draft_id = ? ORDER BY seq", (draft_id,))
+
+
+def replay_events(board, draft_id, events):
+    for row in events:
         try:
             board.apply(dict(row))
         except RejectedPick as exc:
             raise DataError(f"Cannot replay draft {draft_id}, event {row['seq']}: {exc}") from exc
     return board
+
+
+def rebuild(conn, draft_id, board):
+    return replay_events(board, draft_id, draft_events(conn, draft_id))
 
 
 def new_draft(path, version_id, pack_path, kind="live", draft_id=None):

@@ -232,30 +232,35 @@ def validate_pack_stats(config, pack_db):
 def score_pack(path, version_id, pack_path, season, season_type):
     with workspace(path) as conn, closing(open_pack(pack_path)) as pack_db:
         config = load_config(conn, version_id)
-        validate_pack_stats(config, pack_db)
-        if season_type not in ("REG", "POST"):
-            raise DataError("Season type must be REG or POST")
-        data = pack_db.execute("""
-            SELECT stat.player_uid, p.position, stat.game_id, stat.stat_code, stat.value
-            FROM player_game_stat AS stat JOIN player AS p USING (player_uid)
-            WHERE stat.season = ? AND stat.season_type = ?
-            ORDER BY stat.player_uid, stat.game_id, stat.stat_code
-        """, (season, season_type))
-        players = []
-        for (uid, position), facts in groupby(data, key=lambda row: row[:2]):
-            if position not in config["draft_positions"]:
-                continue
-            games = []
-            subtotal = Decimal(0)
-            coverage = Counter()
-            for game_id, rows in groupby(facts, key=lambda row: row[2]):
-                result = score_game(config, position, {row[3]: row[4] for row in rows})
-                games.append({"game": game_id, **result})
-                coverage[result["status"]] += 1
-                if result["points"] is not None:
-                    subtotal += Decimal(result["points"])
-            status = "partial" if coverage["partial"] else "exact" if coverage["exact"] else "unscored"
-            players.append({"player_uid": uid, "position": position, "status": status,
-                            "points": decimal_string(subtotal, "season score") if any(g["points"] is not None for g in games) else None,
-                            "games": games})
+        return score_config_pack(config, pack_db, season, season_type)
+
+
+def score_config_pack(config, pack_db, season, season_type):
+    """Run the same scorer with an already loaded config and verified pack."""
+    validate_pack_stats(config, pack_db)
+    if season_type not in ("REG", "POST"):
+        raise DataError("Season type must be REG or POST")
+    data = pack_db.execute("""
+        SELECT stat.player_uid, p.position, stat.game_id, stat.stat_code, stat.value
+        FROM player_game_stat AS stat JOIN player AS p USING (player_uid)
+        WHERE stat.season = ? AND stat.season_type = ?
+        ORDER BY stat.player_uid, stat.game_id, stat.stat_code
+    """, (season, season_type))
+    players = []
+    for (uid, position), facts in groupby(data, key=lambda row: row[:2]):
+        if position not in config["draft_positions"]:
+            continue
+        games = []
+        subtotal = Decimal(0)
+        coverage = Counter()
+        for game_id, rows in groupby(facts, key=lambda row: row[2]):
+            result = score_game(config, position, {row[3]: row[4] for row in rows})
+            games.append({"game": game_id, **result})
+            coverage[result["status"]] += 1
+            if result["points"] is not None:
+                subtotal += Decimal(result["points"])
+        status = "partial" if coverage["partial"] else "exact" if coverage["exact"] else "unscored"
+        players.append({"player_uid": uid, "position": position, "status": status,
+                        "points": decimal_string(subtotal, "season score") if any(g["points"] is not None for g in games) else None,
+                        "games": games})
     return {"players": players, "coverage": dict(Counter(row["status"] for row in players))}
