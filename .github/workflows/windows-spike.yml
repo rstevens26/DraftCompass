@@ -1,0 +1,76 @@
+name: Windows spike package
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/windows-spike.yml
+      - design/pick-01.html
+      - pyproject.toml
+      - src/draftcompass/**
+      - tools/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Install build dependencies
+        run: python -m pip install '.[windows-spike,windows-spike-build]'
+      - name: Build shell and unsigned executable
+        shell: pwsh
+        run: |
+          python tools/build_spike_assets.py build/spike-assets
+          python -m PyInstaller --noconfirm --onedir --windowed --name DraftCompass `
+            --collect-data draftcompass --collect-all webview --collect-all pythonnet --collect-all clr_loader `
+            --add-data 'build/spike-assets:spike-assets' src/draftcompass/app/__main__.py
+      - name: Collect dependency notices and create ZIP
+        shell: pwsh
+        run: |
+          $sdkVersion = '1.0.3856.49'
+          $sdk = 'build/webview2.nupkg'
+          Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$sdkVersion/microsoft.web.webview2.$sdkVersion.nupkg" -OutFile $sdk
+          python tools/spike_notices.py dist/DraftCompass/Notices $sdk
+          Copy-Item docs/app/spike.md dist/DraftCompass/README.md
+          New-Item -ItemType Directory -Force pilot | Out-Null
+          $zip = 'pilot/DraftCompass-Windows-x64.zip'
+          Compress-Archive -Path dist/DraftCompass -DestinationPath $zip
+          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+          "$hash  DraftCompass-Windows-x64.zip" | Set-Content pilot/SHA256.txt
+          $length = (Get-Item $zip).Length
+          "ZIP size: $length bytes" | Set-Content pilot/SIZE.txt
+          Copy-Item dist/DraftCompass/Notices/DEPENDENCIES.txt pilot/DEPENDENCIES.txt
+      - name: Check the unzipped executable without a window or outbound network
+        shell: pwsh
+        run: |
+          Expand-Archive -Path pilot/DraftCompass-Windows-x64.zip -DestinationPath build/unzipped
+          $exe = (Get-Item build/unzipped/DraftCompass/DraftCompass.exe).FullName
+          $evidence = (Join-Path $PWD 'pilot/SELF-TEST.json')
+          $rule = 'DraftCompass spike self-test outbound block'
+          New-NetFirewallRule -DisplayName $rule -Direction Outbound -Program $exe -Action Block | Out-Null
+          try {
+            $process = Start-Process -FilePath $exe -ArgumentList @('--self-test', '--evidence', ('"' + $evidence + '"')) -PassThru
+            if (-not $process.WaitForExit(60000)) {
+              Stop-Process -Id $process.Id -Force
+              throw 'Headless self-test exceeded 60 seconds'
+            }
+            if ($process.ExitCode -ne 0) { throw "Headless self-test exited $($process.ExitCode)" }
+            Get-Content $evidence
+          } finally {
+            Remove-NetFirewallRule -DisplayName $rule
+          }
+          Get-Content pilot/SIZE.txt,pilot/SHA256.txt,pilot/DEPENDENCIES.txt,pilot/SELF-TEST.json >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DraftCompass-Windows-x64-pilot
+          path: pilot/
+          if-no-files-found: error
+          retention-days: 30
