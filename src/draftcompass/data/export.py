@@ -33,62 +33,70 @@ def export_mockup(pack, output, match_archived=False):
     if output.exists():
         raise DataError(f"Export destination already exists: {output}")
     with closing(open_pack(pack)) as conn:
-        if match_archived and conn.execute(
-            "SELECT evidence_kind FROM snapshot_availability"
-        ).fetchall() != [("dated_archive",)]:
-            raise DataError("The archived mockup comparison needs the dated August archive")
-        rows = conn.execute("""
-            SELECT a.player_uid, a.source_rank, a.src_name, a.src_position, a.src_team, a.adp,
-                   i.external_id, p.display_name
-            FROM adp_entry AS a JOIN player AS p USING (player_uid)
-            LEFT JOIN player_external_id AS i ON i.player_uid = a.player_uid AND i.source = 'gsis'
-            ORDER BY a.source_rank
-        """)
-        players, positions, teams = [], Counter(), set()
-        for uid, rank, name, source_position, source_team, adp, gsis_id, display in rows:
-            position, team = position_code(source_position), team_code(source_team)
-            if match_archived and position == "K":
-                continue
-            stats = conn.execute("""
-                SELECT week, game_id, team, opponent, stat_code, value
-                FROM player_game_stat WHERE player_uid = ? AND season_type = 'REG'
-                ORDER BY week, game_id, stat_code
-            """, (uid,))
-            games = {}
-            totals = defaultdict(Decimal)
-            for week, game_id, stat_team, opponent, stat, value in stats:
-                facts = games.setdefault((week, game_id, stat_team, opponent), {})
-                facts[stat] = Decimal(value)
-                totals[stat] += Decimal(value)
-            if games:
-                (week, _, _, opponent), latest = next(reversed(games.items()))
-                panel = {
-                    "state": "matched", "games": len(games),
-                    "teams": list(dict.fromkeys(game_key[2] for game_key in games)),
-                    "week": week, "opponent": opponent,
-                    "metrics": [[LABELS[code], json_number(latest[code]), json_number(totals[code])]
-                                for code in MOCKUP_STATS[position] if code in latest],
-                }
-            else:
-                panel = {"state": "no-games"}
-            adp_text = format(Decimal(adp).normalize(), "f")
-            if "." not in adp_text:
-                adp_text += ".0"
-            entry = {"rank": rank, "name": name, "position": position, "team": team, "adp": adp_text, "stats": panel}
-            if gsis_id:
-                entry["playerId"] = gsis_id
-            if gsis_id and display != name:
-                entry["statsName"] = display
-            players.append(entry)
-            positions[position] += 1
-            teams.add(team)
-            if match_archived and teams == TEAMS.keys() and all(positions[p] >= 5 for p in ("QB", "RB", "WR", "TE", "DST")):
-                break
-        else:
-            if match_archived:
-                raise DataError("Archive cannot meet the mockup's 32-team and five-per-position coverage cutoff")
+        players = mockup_players(conn, match_archived=match_archived)
     atomic_write(output, (json.dumps(players, ensure_ascii=False, indent=2) + "\n").encode())
     return {
         "output": str(output), "entries": len(players),
         "stats": dict(Counter(player["stats"]["state"] for player in players)),
     }
+
+
+def mockup_players(conn, *, match_archived=False, include_uid=False, season=None):
+    """Read the mockup rows without creating an export file."""
+    if match_archived and conn.execute(
+        "SELECT evidence_kind FROM snapshot_availability"
+    ).fetchall() != [("dated_archive",)]:
+        raise DataError("The archived mockup comparison needs the dated August archive")
+    rows = conn.execute("""
+        SELECT a.player_uid, a.source_rank, a.src_name, a.src_position, a.src_team, a.adp,
+               i.external_id, p.display_name
+        FROM adp_entry AS a JOIN player AS p USING (player_uid)
+        LEFT JOIN player_external_id AS i ON i.player_uid = a.player_uid AND i.source = 'gsis'
+        ORDER BY a.source_rank
+    """)
+    players, positions, teams = [], Counter(), set()
+    for uid, rank, name, source_position, source_team, adp, gsis_id, display in rows:
+        position, team = position_code(source_position), team_code(source_team)
+        if match_archived and position == "K":
+            continue
+        stats = conn.execute("""
+            SELECT week, game_id, team, opponent, stat_code, value
+            FROM player_game_stat WHERE player_uid = ? AND season_type = 'REG' AND (? IS NULL OR season = ?)
+            ORDER BY week, game_id, stat_code
+        """, (uid, season, season))
+        games = {}
+        totals = defaultdict(Decimal)
+        for week, game_id, stat_team, opponent, stat, value in stats:
+            facts = games.setdefault((week, game_id, stat_team, opponent), {})
+            facts[stat] = Decimal(value)
+            totals[stat] += Decimal(value)
+        if games:
+            (week, _, _, opponent), latest = next(reversed(games.items()))
+            panel = {
+                "state": "matched", "games": len(games),
+                "teams": list(dict.fromkeys(game_key[2] for game_key in games)),
+                "week": week, "opponent": opponent,
+                "metrics": [[LABELS[code], json_number(latest[code]), json_number(totals[code])]
+                            for code in MOCKUP_STATS[position] if code in latest],
+            }
+        else:
+            panel = {"state": "no-games"}
+        adp_text = format(Decimal(adp).normalize(), "f")
+        if "." not in adp_text:
+            adp_text += ".0"
+        entry = {"rank": rank, "name": name, "position": position, "team": team, "adp": adp_text, "stats": panel}
+        if include_uid:
+            entry["uid"] = uid
+        if gsis_id:
+            entry["playerId"] = gsis_id
+        if gsis_id and display != name:
+            entry["statsName"] = display
+        players.append(entry)
+        positions[position] += 1
+        teams.add(team)
+        if match_archived and teams == TEAMS.keys() and all(positions[p] >= 5 for p in ("QB", "RB", "WR", "TE", "DST")):
+            break
+    else:
+        if match_archived:
+            raise DataError("Archive cannot meet the mockup's 32-team and five-per-position coverage cutoff")
+    return players
