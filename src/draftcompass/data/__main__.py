@@ -1,0 +1,70 @@
+"""DraftCompass reference data command line."""
+
+import argparse
+import json
+from pathlib import Path
+import sqlite3
+import sys
+
+from .export import export_mockup
+from .inputs import (
+    DataError, FFC, MissingInput, NetworkFailure, archived_adp, cache_record,
+    data_directory, fetch, outside_repository, read_bytes, read_json,
+)
+from .pack import build_pack
+from .registry import backup_registry, register
+
+
+def parser():
+    cli = argparse.ArgumentParser(description="Manage DraftCompass reference data")
+    commands = cli.add_subparsers(dest="command", required=True)
+    fetch_cmd = commands.add_parser("fetch", help="fetch the approved provider inputs")
+    fetch_cmd.add_argument("provider", choices=("nflverse", "ffc"))
+    archive = commands.add_parser("import-archive", help="pin the approved August 2026 ADP archive")
+    archive.add_argument("path", type=Path)
+    registry = commands.add_parser("register", help="update the local player registry")
+    registry.add_argument("--manifest", type=Path, required=True)
+    registry.add_argument("--aliases", type=Path)
+    registry.add_argument("--merges", type=Path)
+    build = commands.add_parser("build", help="build a read-only pack from pinned inputs")
+    build.add_argument("--manifest", type=Path, required=True)
+    export = commands.add_parser("export-mockup", help="export a standalone player JSON file")
+    export.add_argument("--pack", type=Path, required=True)
+    export.add_argument("--output", type=Path, required=True)
+    export.add_argument("--match-archived-mockup", action="store_true")
+    backup = commands.add_parser("backup-registry", help="back up the local registry and pinned versions")
+    backup.add_argument("--output", type=Path, required=True)
+    return cli
+
+
+def main(argv=None):
+    args = parser().parse_args(argv)
+    try:
+        root = outside_repository(data_directory())
+        if args.command == "fetch":
+            result = fetch(root, args.provider)
+        elif args.command == "import-archive":
+            data = read_bytes(args.path)
+            _, _, evidence = archived_adp(data)
+            result = {"adp": cache_record(root, "ffc.adp", data, f"{FFC}/adp/ppr", archive_evidence=evidence)}
+        elif args.command == "register":
+            result = register(root, read_json(args.manifest), args.aliases, args.merges)
+        elif args.command == "build":
+            result = build_pack(root, read_json(args.manifest))
+        elif args.command == "export-mockup":
+            result = export_mockup(args.pack, outside_repository(args.output), args.match_archived_mockup)
+        else:
+            result = {"registry": backup_registry(root, outside_repository(args.output))}
+    except (DataError, OSError, sqlite3.Error, UnicodeError) as exc:
+        print(f"DraftCompass: {str(exc).replace(chr(10), ' ')}", file=sys.stderr)
+        if isinstance(exc, MissingInput):
+            return 3
+        if isinstance(exc, NetworkFailure):
+            return 4
+        return 2 if isinstance(exc, (DataError, UnicodeError)) else 5
+    print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
