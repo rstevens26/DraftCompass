@@ -80,6 +80,18 @@ CREATE TABLE player_team (
     CHECK (valid_to IS NULL OR valid_to >= valid_from)
 ) STRICT;
 
+CREATE TABLE player_team_observation (
+    player_uid TEXT NOT NULL REFERENCES player(player_uid),
+    observed_on TEXT NOT NULL,
+    team TEXT REFERENCES nfl_team(team),
+    season INTEGER NOT NULL CHECK (season >= 1920),
+    week INTEGER NOT NULL CHECK (week > 0),
+    game_type TEXT NOT NULL CHECK (game_type IN ('REG', 'WC', 'DIV', 'CON', 'SB')),
+    date_basis TEXT NOT NULL CHECK (date_basis = 'week_last_game'),
+    source_id TEXT NOT NULL,
+    PRIMARY KEY (player_uid, observed_on)
+) STRICT;
+
 CREATE TABLE stat_definition (
     stat_code TEXT NOT NULL PRIMARY KEY,
     label TEXT NOT NULL,

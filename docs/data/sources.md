@@ -47,7 +47,8 @@ Rob approved these uses for local development under [#56](https://github.com/rst
 | Source ID | Input and approved use | Terms and release status |
 | --- | --- | --- |
 | `nflverse.pbp` | 2025 play-by-play for the OPA/STPA ledger. [nflverse PBP release](https://github.com/nflverse/nflverse-data/releases/tag/pbp) | T-nflverse. Commercial use, redistribution, and release owner-side fetch pending #8. |
-| `nflverse.schedule` | Published schedule and final scores for independent DST reconciliation. [nflverse schedules release](https://github.com/nflverse/nflverse-data/releases/tag/schedules) | T-nflverse. Commercial use, redistribution, and release owner-side fetch pending #8. |
+| `nflverse.schedule` | Published schedule and final scores for independent DST reconciliation and approximate weekly roster dates. [nflverse schedules release](https://github.com/nflverse/nflverse-data/releases/tag/schedules) | T-nflverse. Commercial use, redistribution, and release owner-side fetch pending #8. |
+| `nflverse.roster_weekly` | Weekly roster observations matched by GSIS ID and dated by the last game of each week. [nflverse weekly rosters release](https://github.com/nflverse/nflverse-data/releases/tag/weekly_rosters) | T-nflverse. Commercial use, redistribution, and release owner-side fetch pending #8. |
 
 ## Not yet chosen
 

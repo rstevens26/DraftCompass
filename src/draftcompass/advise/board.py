@@ -7,6 +7,7 @@ from threading import Lock
 from draftcompass.data.inputs import DataError
 from draftcompass.data.pack import published_availability
 from draftcompass.data.registry import POSITIONS, position_code, team_code
+from draftcompass.data.team_history import current_observations
 from draftcompass.draft.replay import board_from_pack, draft_events, draft_pack, draft_row, replay_events
 from draftcompass.league.config import load_config, score_config_pack
 from draftcompass.league.rules import decimal_string
@@ -78,11 +79,18 @@ def adp_data(pack):
 
 def known_teams(pack):
     teams = {}
-    for uid, team in pack.execute('''
-        SELECT player_uid, team FROM player_team ORDER BY valid_from DESC, player_uid
-    '''):
-        teams.setdefault(uid, (team, 'pack_team_history'))
-    teams.update({uid: (team, 'team_defense') for uid, team in pack.execute('''
+    cutoff = pack.execute("SELECT input_id FROM pack_input WHERE input_kind = 'roster_cutoff'").fetchone()
+    if cutoff:
+        for uid, team, season, week, game_type, observed_on, date_basis in current_observations(pack, cutoff[0]):
+            history = {
+                'season': season, 'week': week, 'game_type': game_type, 'observed_on': observed_on,
+                'date_basis': date_basis, 'text': f'As of {season} week {week}, approx. {observed_on}',
+            }
+            teams.setdefault(uid, (team, 'pack_team_history', history))
+    else:
+        for uid, team in pack.execute('SELECT player_uid, team FROM player_team ORDER BY valid_from DESC, player_uid'):
+            teams.setdefault(uid, (team, 'pack_team_history', None))
+    teams.update({uid: (team, 'team_defense', None) for uid, team in pack.execute('''
         SELECT player_uid, nfl_team FROM player WHERE nfl_team IS NOT NULL
     ''')})
     return teams
@@ -90,15 +98,15 @@ def known_teams(pack):
 
 def candidate(uid, players, adp, teams, scoring, next_pick):
     name, position = players[uid]
-    rank, point, team_source = None, None, None
+    rank, point, history = None, None, None
     if uid in adp:
         rank, point, name, team = adp[uid]
         team_source = 'adp_snapshot'
     else:
-        team, team_source = teams.get(uid, (None, None))
+        team, team_source, history = teams.get(uid, (None, None, None))
     points, coverage = scoring.get(uid, (None, 'no_games'))
     label = label_for(point, next_pick)
-    return {
+    result = {
         'player_uid': uid, 'name': name, 'position': position, 'nfl_team': team, 'team_source': team_source,
         'adp_rank': rank, 'adp': point, 'ranking_status': 'ranked' if rank is not None else 'unranked',
         'ranking_reason': {'evidence_type': 'fact', 'text': f'Overall market rank {rank} by ADP.' if rank is not None else 'No ADP'},
@@ -106,6 +114,9 @@ def candidate(uid, players, adp, teams, scoring, next_pick):
         'availability_evidence': {'evidence_type': 'judgment', 'text': 'Based on point ADP and your next pick.'} if label else None,
         'league_points': {'season': SCORING_SEASON, 'season_type': 'REG', 'coverage': coverage, 'points': points},
     }
+    if history is not None:
+        result['team_history'] = history
+    return result
 
 
 def compare_selected(choice, ranked):

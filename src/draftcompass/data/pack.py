@@ -13,7 +13,8 @@ from pathlib import Path
 from uuid import uuid4
 
 from .inputs import (
-    AVAILABILITY_FIELDS, BUILD_KEYS, DST_SOURCE_KEYS, REGISTRY_KEYS, DataError, MissingInput, atomic_write, availability_digest,
+    AVAILABILITY_FIELDS, BUILD_KEYS, DST_SOURCE_KEYS, REGISTRY_KEYS, ROSTER_SOURCE_KEYS,
+    DataError, MissingInput, atomic_write, availability_digest,
     cache_lock, csv_table, decimal_value, integer, json_line, load_adp, pinned_inputs, required, text, utc_now,
 )
 from .dst_points import populate_dst_points
@@ -22,6 +23,7 @@ from .registry import (
     PLAYER_POSITIONS, TEAMS, TEAM_ALIASES, directory_rows, normalized_name, pinned_registry,
     position_code, stat_player_identity, team_code,
 )
+from .team_history import populate_team_history
 
 
 CANONICAL_TABLES = (
@@ -41,9 +43,14 @@ def initialize_schema(conn):
 
 def canonical_digest(conn):
     digest = hashlib.sha256(json_line({"format": "dc-canon", "version": 1}))
-    for table in CANONICAL_TABLES:
+    tables = CANONICAL_TABLES
+    if conn.execute("SELECT 1 FROM pack_input WHERE input_kind = 'roster_cutoff'").fetchone():
+        tables = (*tables, 'player_team_observation')
+    for table in tables:
         digest.update(json_line({"table": table}))
         schema = list(conn.execute(f"PRAGMA table_info({table})"))
+        if not schema:
+            raise DataError(f"Missing canonical pack table: {table}")
         included = [row for row in schema if row[1] not in EXCLUDED_COLUMNS.get(table, ())]
         columns = ", ".join(row[1] for row in included)
         primary_key = sorted((row[5], row[1]) for row in included if row[5])
@@ -311,9 +318,13 @@ def build_pack(root, manifest):
     temporary = None
     try:
         season = integer(manifest.get("season"), "manifest season", minimum=1920)
-        dst_inputs = tuple(DST_SOURCE_KEYS) if DST_SOURCE_KEYS.keys() & manifest.keys() else ()
+        roster_inputs = tuple(ROSTER_SOURCE_KEYS) if ROSTER_SOURCE_KEYS.keys() & manifest.keys() else ()
+        dst_inputs = tuple(DST_SOURCE_KEYS) if 'dst_pbp' in manifest or ('dst_schedule' in manifest and not roster_inputs) else ()
+        if manifest.get('roster_as_of') is not None and not roster_inputs:
+            raise DataError('A roster cutoff requires a pinned weekly roster input')
+        optional = tuple(dict.fromkeys((*dst_inputs, *roster_inputs, *(("dst_schedule",) if roster_inputs else ()))))
         keys = (*dict.fromkeys((*REGISTRY_KEYS, *BUILD_KEYS)),
-                *(key for key in ("previous_player_week", "previous_team_week") if key in manifest), *dst_inputs)
+                *(key for key in ("previous_player_week", "previous_team_week") if key in manifest), *optional)
         inputs = pinned_inputs(root, manifest, keys)
         report["inputs"] = {key: record[0] for key, record in inputs.items()}
         report["source_hashes"] = {key: record[1]["file_sha256"] for key, record in inputs.items()}
@@ -350,6 +361,10 @@ def build_pack(root, manifest):
             if dst_inputs:
                 report["dst_points_allowed"] = {}
                 populate_dst_points(conn, inputs["dst_pbp"], inputs["dst_schedule"], season, report["dst_points_allowed"])
+            if roster_inputs:
+                report["team_history"] = {}
+                populate_team_history(conn, inputs["roster_weekly"], inputs["dst_schedule"], registry, season,
+                                      manifest.get("roster_as_of"), report["team_history"])
             if report["unresolved"]:
                 raise DataError(f"{len(report['unresolved'])} ADP identities failed validation")
             checks = report["reconciliation"]

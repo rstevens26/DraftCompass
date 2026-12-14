@@ -31,6 +31,9 @@ class NetworkFailure(DataError):
 
 NFLVERSE = "https://github.com/nflverse/nflverse-data/releases/download"
 FFC = "https://fantasyfootballcalculator.com"
+ROSTER_SOURCE_KEYS = {
+    "roster_weekly": ("nflverse.roster_weekly", "weekly_rosters", "roster_weekly_2025.csv"),
+}
 DST_SOURCE_KEYS = {
     "dst_pbp": ("nflverse.pbp", "pbp", "play_by_play_2025.csv.gz"),
     "dst_schedule": ("nflverse.schedule", "schedules", "games.csv"),
@@ -258,7 +261,7 @@ def fetch(root, provider):
 
 
 def pinned_inputs(root, manifest, keys):
-    sources = SOURCE_KEYS | DST_SOURCE_KEYS
+    sources = SOURCE_KEYS | DST_SOURCE_KEYS | ROSTER_SOURCE_KEYS
     cache = read_json(root / "raw" / "manifest.json")
     selected = {}
     for key in keys:
