@@ -271,9 +271,14 @@ async function acknowledgeCurrent() {
   acknowledged = true;
 }
 
+function focusUnchanged(previous) {
+  return [previous, document.body].includes(document.activeElement);
+}
+
 async function draw(selectedUid, focusUid) {
+  const previous = document.activeElement;
   const next = await action("board", filters(), selectedUid ?? null, entryContext);
-  paint(next, focusUid);
+  paint(next, focusUnchanged(previous) ? focusUid : null);
   await acknowledgeCurrent();
 }
 
@@ -350,7 +355,11 @@ for (const control of [team, position]) {
 }
 element("#clear-filters").addEventListener("click", () => {
   team.value = position.value = "all";
-  update(async () => { await draw(null, null); activeRow?.focus(); });
+  update(async () => {
+    const previous = document.activeElement;
+    await draw(null, null);
+    if (focusUnchanged(previous)) activeRow?.focus();
+  });
 });
 
 function description(player) {
@@ -409,7 +418,11 @@ function selectEntry(item) {
   if (!item || busy || matches.hidden) return;
   hideMatches();
   entryContext ??= {target_seq: null};
-  update(async () => { await draw(item.dataset.uid, null); window.requestAnimationFrame(() => review.focus()); });
+  update(async () => {
+    const previous = document.activeElement;
+    await draw(item.dataset.uid, null);
+    window.requestAnimationFrame(() => { if (focusUnchanged(previous)) review.focus(); });
+  });
 }
 
 query.addEventListener("focus", refreshSearch);
@@ -481,6 +494,7 @@ record.addEventListener("click", (event) => {
   writeRequest = null;
   record.disabled = true;
   dialog.close();
+  const previous = document.activeElement;
   update(async () => {
     try {
       await action(...request);
@@ -492,7 +506,7 @@ record.addEventListener("click", (event) => {
     hideMatches();
     query.value = "";
     await draw(null, null);
-    activeRow?.focus();
+    if (focusUnchanged(previous)) activeRow?.focus();
   });
 });
 

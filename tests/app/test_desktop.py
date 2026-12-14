@@ -292,7 +292,10 @@ def test_full_traded_draft_keyboard_search_other_correction_undo_and_restart(ass
                 pick_record(page, playwright)
                 playwright.expect(page.locator('#pick-number')).to_have_text('3')
             if pick == 10:
-                page.locator('#pick-history summary').press('Enter')
+                playwright.expect(page.locator('#player-rows')).to_have_attribute('aria-busy', 'false')
+                history = page.locator('#pick-history')
+                history.locator('summary').press('Enter')
+                playwright.expect(history).to_have_js_property('open', True)
                 correct = page.get_by_role('button', name='Correct pick 1', exact=True)
                 playwright.expect(correct).to_be_enabled()
                 correct.press('Enter')
@@ -362,13 +365,14 @@ def test_history_action_is_disabled_during_display_acknowledgment(assets, saved)
             window.realDesktopPostMessage = chrome.webview.postMessage;
             chrome.webview.postMessage = async (packet) => {
                 if (packet[0] === 'acknowledge') {
+                    document.documentElement.dataset.testAckBlocked = 'true';
                     await new Promise((resolve) => { window.releaseBlockedAcknowledgment = resolve; });
                 }
                 return realDesktopPostMessage(packet);
             };
         }''')
         page.locator('.player-row').first.press('Enter')
-        page.wait_for_function('typeof releaseBlockedAcknowledgment === "function"')
+        playwright.expect(page.locator('html')).to_have_attribute('data-test-ack-blocked', 'true')
         playwright.expect(correct).to_be_disabled()
         playwright.expect(page.locator('#undo-pick')).to_be_disabled()
         playwright.expect(page.locator('#player-rows')).to_have_attribute('aria-busy', 'true')
@@ -381,5 +385,40 @@ def test_history_action_is_disabled_during_display_acknowledgment(assets, saved)
         playwright.expect(correct).to_be_enabled()
         correct.press('Enter')
         playwright.expect(page.locator('#entry-context')).to_contain_text('Correcting pick 1')
+        assert events(saved[0]) == 1
+        browser.close()
+
+
+def test_confirm_refresh_does_not_steal_focus_from_history(assets, saved):
+    playwright = pytest.importorskip('playwright.sync_api')
+    template = (assets / 'desktop.html').read_text(encoding='utf-8')
+    with playwright.sync_playwright() as runtime:
+        browser = runtime.chromium.launch(executable_path=os.environ.get('DRAFTCOMPASS_TEST_CHROMIUM'))
+        page = launch_board(browser, template, saved, [])
+        playwright.expect(page.locator('#player-rows')).to_have_attribute('aria-busy', 'false')
+        page.locator('.player-row').first.press('Enter')
+        playwright.expect(page.locator('#confirm-pick')).to_be_enabled()
+        page.evaluate('''() => {
+            window.realDesktopPostMessage = chrome.webview.postMessage;
+            chrome.webview.postMessage = async (packet) => {
+                if (packet[0] === 'acknowledge') {
+                    document.documentElement.dataset.testAckBlocked = 'true';
+                    await new Promise((resolve) => { window.releaseBlockedAcknowledgment = resolve; });
+                }
+                return realDesktopPostMessage(packet);
+            };
+        }''')
+        pick_record(page, playwright)
+        playwright.expect(page.locator('html')).to_have_attribute('data-test-ack-blocked', 'true')
+        history = page.locator('#pick-history summary')
+        history.focus()
+        page.evaluate('''() => {
+            chrome.webview.postMessage = realDesktopPostMessage;
+            releaseBlockedAcknowledgment();
+        }''')
+        playwright.expect(page.locator('#player-rows')).to_have_attribute('aria-busy', 'false')
+        playwright.expect(history).to_be_focused()
+        history.press('Enter')
+        playwright.expect(page.get_by_role('button', name='Correct pick 1')).to_be_enabled()
         assert events(saved[0]) == 1
         browser.close()
