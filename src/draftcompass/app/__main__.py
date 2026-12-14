@@ -9,7 +9,7 @@ import sqlite3
 import sys
 from time import perf_counter
 
-from draftcompass.app.board import DISABLED_CONFIRM, load_board, render_board
+from draftcompass.app.board import DISABLED_CONFIRM, load_board, render_board, render_desktop
 from draftcompass.data.inputs import DataError, sha256
 
 
@@ -24,11 +24,18 @@ def self_test(assets, template):
         raise DataError('The bundled demo draft or injected board is incorrect.')
     if DISABLED_CONFIRM not in html or 'confirmPick' in html or 'recordedRank' in html or '<a ' in html:
         raise DataError('The bundled board includes an active confirmation path or a link.')
+    from draftcompass.app.controller import DraftController
+
+    controller = DraftController(workspace, 'demo', pack)
+    view = controller.board(controller.session_id, {'team': None, 'position': None})
+    desktop = render_desktop((assets / 'desktop.html').read_text(encoding='utf-8'), controller.session_id, view)
+    if len(view['board']['display_slots']) != 8 or DISABLED_CONFIRM not in desktop or '<a ' in desktop:
+        raise DataError('The packaged interactive board is invalid.')
     if data['players'][0]['stats']['state'] != 'matched' or original != [sha256(path.read_bytes()) for path in (pack, workspace)]:
         raise DataError('The demo stats are missing or its files changed during the read.')
     return {
         'status': 'passed', 'mode': 'headless', 'visible_window': False,
-        'pick': data['pick']['number'], 'rows': len(data['players']), 'read_only': True,
+        'pick': data['pick']['number'], 'rows': len(data['players']), 'read_only': True, 'desktop_board_checked': True,
         'board_preparation_ms': round((perf_counter() - started) * 1000),
     }
 
@@ -50,12 +57,15 @@ def main(argv=None):
     parser.add_argument('--self-test', action='store_true', help='Verify the bundle without opening a window')
     parser.add_argument('--evidence', type=Path, help='Write headless self-test results as JSON')
     parser.add_argument('--asset-dir', type=Path, help='Use assets generated from a source checkout')
+    parser.add_argument('--pilot', action='store_true', help='Open the read-only Windows pilot for the supplied draft')
     args = parser.parse_args(argv)
     explicit = (args.workspace, args.draft, args.pack)
     if any(explicit) and (not all(explicit) or args.smoke or args.self_test):
         parser.error('Provide --workspace, --draft and --pack together, or use --smoke or --self-test.')
     if args.evidence and not args.self_test:
         parser.error('--evidence requires --self-test.')
+    if args.pilot and not all(explicit):
+        parser.error('--pilot requires --workspace, --draft and --pack.')
     if args.self_test and args.smoke:
         parser.error('Choose --smoke or --self-test.')
     assets = args.asset_dir or Path(getattr(sys, '_MEIPASS', 'build')) / 'spike-assets'
@@ -68,11 +78,21 @@ def main(argv=None):
             if sys.stdout is not None:
                 print(result, end='')
             return 0
-        paths = explicit if all(explicit) else (assets / 'demo-workspace.sqlite', 'demo', assets / 'demo-pack.sqlite')
-        data = load_board(*paths)
         from draftcompass.app.windows import show_window
 
-        show_window(render_board(template, data))
+        if all(explicit) and not args.pilot:
+            from draftcompass.app.controller import DraftBridge, DraftController
+            from draftcompass.app.instance import workspace_instance
+
+            desktop_template = (assets / 'desktop.html').read_text(encoding='utf-8')
+            with workspace_instance(args.workspace) as local_workspace:
+                controller = DraftController(local_workspace, args.draft, args.pack)
+                view = controller.board(controller.session_id, {'team': None, 'position': None})
+                show_window(render_desktop(desktop_template, controller.session_id, view), DraftBridge(controller))
+        else:
+            paths = explicit if all(explicit) else (assets / 'demo-workspace.sqlite', 'demo', assets / 'demo-pack.sqlite')
+            data = load_board(*paths)
+            show_window(render_board(template, data))
     except (DataError, OSError, sqlite3.Error, UnicodeError) as exc:
         report_error(exc, visible=not args.self_test)
         return 1

@@ -41,6 +41,31 @@ def export_mockup(pack, output, match_archived=False):
     }
 
 
+def mockup_stats(conn, uid, position, season=None):
+    """Return the latest regular-season line and totals for a selected player."""
+    stats = conn.execute("""
+        SELECT week, game_id, team, opponent, stat_code, value
+        FROM player_game_stat WHERE player_uid = ? AND season_type = 'REG' AND (? IS NULL OR season = ?)
+        ORDER BY week, game_id, stat_code
+    """, (uid, season, season))
+    games = {}
+    totals = defaultdict(Decimal)
+    for week, game_id, stat_team, opponent, stat, value in stats:
+        facts = games.setdefault((week, game_id, stat_team, opponent), {})
+        facts[stat] = Decimal(value)
+        totals[stat] += Decimal(value)
+    if games:
+        (week, _, _, opponent), latest = next(reversed(games.items()))
+        return {
+            "state": "matched", "games": len(games),
+            "teams": list(dict.fromkeys(game_key[2] for game_key in games)),
+            "week": week, "opponent": opponent,
+            "metrics": [[LABELS[code], json_number(latest[code]), json_number(totals[code])]
+                        for code in MOCKUP_STATS[position] if code in latest],
+        }
+    return {"state": "no-games"}
+
+
 def mockup_players(conn, *, match_archived=False, include_uid=False, season=None):
     """Read the mockup rows without creating an export file."""
     if match_archived and conn.execute(
@@ -59,28 +84,7 @@ def mockup_players(conn, *, match_archived=False, include_uid=False, season=None
         position, team = position_code(source_position), team_code(source_team)
         if match_archived and position == "K":
             continue
-        stats = conn.execute("""
-            SELECT week, game_id, team, opponent, stat_code, value
-            FROM player_game_stat WHERE player_uid = ? AND season_type = 'REG' AND (? IS NULL OR season = ?)
-            ORDER BY week, game_id, stat_code
-        """, (uid, season, season))
-        games = {}
-        totals = defaultdict(Decimal)
-        for week, game_id, stat_team, opponent, stat, value in stats:
-            facts = games.setdefault((week, game_id, stat_team, opponent), {})
-            facts[stat] = Decimal(value)
-            totals[stat] += Decimal(value)
-        if games:
-            (week, _, _, opponent), latest = next(reversed(games.items()))
-            panel = {
-                "state": "matched", "games": len(games),
-                "teams": list(dict.fromkeys(game_key[2] for game_key in games)),
-                "week": week, "opponent": opponent,
-                "metrics": [[LABELS[code], json_number(latest[code]), json_number(totals[code])]
-                            for code in MOCKUP_STATS[position] if code in latest],
-            }
-        else:
-            panel = {"state": "no-games"}
+        panel = mockup_stats(conn, uid, position, season)
         adp_text = format(Decimal(adp).normalize(), "f")
         if "." not in adp_text:
             adp_text += ".0"
