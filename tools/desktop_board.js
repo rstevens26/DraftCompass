@@ -75,17 +75,21 @@ function selected() {
 
 function reflectConfirm() {
   const pick = liveView.board.on_clock;
+  const pendingBoard = busy || !ready || !acknowledged;
   const active = filters();
   const shown = liveView.board.filters;
-  rows.setAttribute("aria-busy", String(busy || !ready || !acknowledged));
-  review.disabled = !ready || busy || !acknowledged || active.team !== shown.team ||
+  rows.setAttribute("aria-busy", String(pendingBoard));
+  review.disabled = pendingBoard || active.team !== shown.team ||
     active.position !== shown.position || !pickedOnCurrentBoard();
   const correction = liveView.board.correction_target;
   review.textContent = correction ? `Review correction · pick ${correction.overall_pick}` :
     selected() && pick ? `Confirm ${selected().name} · pick ${pick.overall_pick}` : "Confirm pick";
-  undo.disabled = !ready || busy || !acknowledged || !liveView.board.pick_history.length;
-  otherEntry.disabled = !pick && !correction;
-  query.disabled = !pick && !correction;
+  undo.disabled = pendingBoard || !liveView.board.pick_history.length;
+  otherEntry.disabled = query.disabled = pendingBoard || (!pick && !correction);
+  searchTeam.disabled = searchPosition.disabled = query.disabled;
+  cancelCorrection.disabled = pendingBoard;
+  element("#clear-filters").disabled = pendingBoard;
+  for (const button of element("#history-list").querySelectorAll("button")) button.disabled = pendingBoard;
 }
 
 function pickedOnCurrentBoard() {
@@ -277,9 +281,10 @@ async function update(operation) {
   if (busy || !ready) return;
   busy = true;
   reflectConfirm();
-  text("#confirm-hint", "");
+  text("#confirm-hint", "Updating the draft board…");
   try {
     await operation();
+    text("#confirm-hint", "");
   } catch (error) {
     if (error.code === "stale") {
       entryContext = null;

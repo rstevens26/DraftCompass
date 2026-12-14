@@ -107,6 +107,9 @@ def build_desktop_shell(pilot):
 #history-list { max-height: 260px; overflow: auto; }
 #history-list li { padding: 4px; }
 #history-list button { margin-left: 8px; }
+.pick-entry :disabled, #undo-pick:disabled, #history-list button:disabled, #other-entry:disabled, #clear-filters:disabled {
+  opacity: .55; cursor: default;
+}
 </style></head>''')
     markup = markup.replace('</main>', '''  <dialog id="pick-dialog" aria-labelledby="pick-dialog-title">
     <h2 id="pick-dialog-title">Record pick</h2>

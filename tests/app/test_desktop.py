@@ -293,7 +293,9 @@ def test_full_traded_draft_keyboard_search_other_correction_undo_and_restart(ass
                 playwright.expect(page.locator('#pick-number')).to_have_text('3')
             if pick == 10:
                 page.locator('#pick-history summary').press('Enter')
-                page.get_by_role('button', name='Correct pick 1', exact=True).press('Enter')
+                correct = page.get_by_role('button', name='Correct pick 1', exact=True)
+                playwright.expect(correct).to_be_enabled()
+                correct.press('Enter')
                 playwright.expect(page.locator('#entry-context')).to_contain_text('Correcting pick 1')
                 choose_search(page, playwright, 'Fixture Player 220')
                 pick_record(page, playwright)
@@ -344,3 +346,40 @@ def test_correction_search_and_undo_after_the_last_pick(assets, tmp_path, league
     controller.acknowledge(session, latest['display_id'])
     assert controller.undo(session, latest['display_id'], 'undo', 2, 1, '04', 2)['seq'] == 3
     assert show_draft(path, 'solo', pack)['next_pick'] == {'overall_pick': 1, 'team_id': '04'}
+
+
+def test_history_action_is_disabled_during_display_acknowledgment(assets, saved):
+    playwright = pytest.importorskip('playwright.sync_api')
+    submit(*saved, 'pick_confirmed', 'first', 0, 1, '01', 'demo-1')
+    template = (assets / 'desktop.html').read_text(encoding='utf-8')
+    with playwright.sync_playwright() as runtime:
+        browser = runtime.chromium.launch(executable_path=os.environ.get('DRAFTCOMPASS_TEST_CHROMIUM'))
+        page = launch_board(browser, template, saved, [])
+        page.locator('#pick-history summary').press('Enter')
+        correct = page.get_by_role('button', name='Correct pick 1', exact=True)
+        playwright.expect(correct).to_be_enabled()
+        page.evaluate('''() => {
+            window.realDesktopPostMessage = chrome.webview.postMessage;
+            chrome.webview.postMessage = async (packet) => {
+                if (packet[0] === 'acknowledge') {
+                    await new Promise((resolve) => { window.releaseBlockedAcknowledgment = resolve; });
+                }
+                return realDesktopPostMessage(packet);
+            };
+        }''')
+        page.locator('.player-row').first.press('Enter')
+        page.wait_for_function('typeof releaseBlockedAcknowledgment === "function"')
+        playwright.expect(correct).to_be_disabled()
+        playwright.expect(page.locator('#undo-pick')).to_be_disabled()
+        playwright.expect(page.locator('#player-rows')).to_have_attribute('aria-busy', 'true')
+        playwright.expect(page.locator('#confirm-hint')).to_have_text('Updating the draft board…')
+        assert events(saved[0]) == 1
+        page.evaluate('''() => {
+            chrome.webview.postMessage = realDesktopPostMessage;
+            releaseBlockedAcknowledgment();
+        }''')
+        playwright.expect(correct).to_be_enabled()
+        correct.press('Enter')
+        playwright.expect(page.locator('#entry-context')).to_contain_text('Correcting pick 1')
+        assert events(saved[0]) == 1
+        browser.close()
