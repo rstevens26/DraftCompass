@@ -8,7 +8,7 @@ import sys
 
 from .export import export_mockup
 from .inputs import (
-    DST_SOURCE_KEYS, NFLVERSE, DataError, FFC, MissingInput, NetworkFailure, archived_adp, cache_record,
+    DST_SOURCE_KEYS, NFLVERSE, ROSTER_SOURCE_KEYS, DataError, FFC, MissingInput, NetworkFailure, archived_adp, cache_record,
     data_directory, fetch, outside_repository, read_bytes, read_json,
 )
 from .pack import build_pack
@@ -25,12 +25,16 @@ def parser():
     dst = commands.add_parser("import-dst", help="pin private play-by-play and final-score inputs for DST scoring")
     dst.add_argument("--play-by-play", type=Path, required=True)
     dst.add_argument("--schedule", type=Path, required=True)
+    roster = commands.add_parser("import-team-history", help="pin the private weekly rosters and schedule")
+    roster.add_argument("--weekly-rosters", type=Path, required=True)
+    roster.add_argument("--schedule", type=Path, required=True)
     registry = commands.add_parser("register", help="update the local player registry")
     registry.add_argument("--manifest", type=Path, required=True)
     registry.add_argument("--aliases", type=Path)
     registry.add_argument("--merges", type=Path)
     build = commands.add_parser("build", help="build a read-only pack from pinned inputs")
     build.add_argument("--manifest", type=Path, required=True)
+    build.add_argument("--roster-as-of", help="pin the latest allowed roster date (YYYY-MM-DD)")
     export = commands.add_parser("export-mockup", help="export a standalone player JSON file")
     export.add_argument("--pack", type=Path, required=True)
     export.add_argument("--output", type=Path, required=True)
@@ -54,10 +58,20 @@ def main(argv=None):
             raw = {"dst_pbp": read_bytes(args.play_by_play), "dst_schedule": read_bytes(args.schedule)}
             result = {key: cache_record(root, source, raw[key], f"{NFLVERSE}/{release}/{filename}")
                       for key, (source, release, filename) in DST_SOURCE_KEYS.items()}
+        elif args.command == "import-team-history":
+            raw = {"roster_weekly": read_bytes(args.weekly_rosters), "dst_schedule": read_bytes(args.schedule)}
+            sources = ROSTER_SOURCE_KEYS | {"dst_schedule": DST_SOURCE_KEYS["dst_schedule"]}
+            result = {key: cache_record(root, source, raw[key], f"{NFLVERSE}/{release}/{filename}")
+                      for key, (source, release, filename) in sources.items()}
         elif args.command == "register":
             result = register(root, read_json(args.manifest), args.aliases, args.merges)
         elif args.command == "build":
-            result = build_pack(root, read_json(args.manifest))
+            manifest = read_json(args.manifest)
+            if args.roster_as_of is not None:
+                if manifest.get("roster_as_of") not in (None, args.roster_as_of):
+                    raise DataError("Roster cutoff differs from the pinned build manifest")
+                manifest["roster_as_of"] = args.roster_as_of
+            result = build_pack(root, manifest)
         elif args.command == "export-mockup":
             result = export_mockup(args.pack, outside_repository(args.output), args.match_archived_mockup)
         else:

@@ -17,8 +17,9 @@ from draftcompass.data import pack
 from draftcompass.data.__main__ import main
 from draftcompass.data.export import export_mockup
 from draftcompass.data.dst_points import PBP_COLUMNS, SCHEDULE_COLUMNS
+from draftcompass.data.team_history import ROSTER_COLUMNS, WEEK_COLUMNS
 from draftcompass.data.inputs import (
-    DST_SOURCE_KEYS, FFC, SOURCE_KEYS, DataError, archived_adp, availability_digest, cache_record, json_line,
+    DST_SOURCE_KEYS, FFC, ROSTER_SOURCE_KEYS, SOURCE_KEYS, DataError, archived_adp, availability_digest, cache_record, json_line,
     load_adp, pinned_inputs, read_json,
 )
 from draftcompass.data.registry import (
@@ -368,3 +369,24 @@ def test_dst_enrichment_is_opt_in_and_preserves_old_pack(pinned):
         assert rows.fetchall() == [("dst-IND", "opa", "0")] * 2 + [("dst-JAX", "opa", "3")] * 2
     with pytest.raises(DataError, match="failed event classification, final-score reconciliation, or weekly matchup parity"):
         pack.build_pack(root, {**expanded, "team_week": manifest["team_week"], "team_reg": manifest["team_reg"]})
+
+
+def test_opt_in_team_history_pins_cutoff_and_preserves_legacy_digest(pinned):
+    root, manifest = pinned
+    original = pack.build_pack(root, manifest)
+    raw_rosters = csv_data(ROSTER_COLUMNS, [(2025, 1, "REG", "fiction-1", "JAX", "ACT")])
+    raw_schedule = csv_data(WEEK_COLUMNS, [(2025, 1, "REG", "2025-09-08", 14, 7)])
+    request = {**manifest,
+               "roster_weekly": cache_record(root, ROSTER_SOURCE_KEYS["roster_weekly"][0], raw_rosters, "urn:rosters"),
+               "dst_schedule": cache_record(root, DST_SOURCE_KEYS["dst_schedule"][0], raw_schedule, "urn:finals")}
+    with pytest.raises(DataError, match="ADP observation date is unknown"):
+        pack.build_pack(root, request)
+    early = pack.build_pack(root, {**request, "roster_as_of": "2025-09-07"})
+    dated = pack.build_pack(root, {**request, "roster_as_of": "2025-09-08"})
+    assert len({original["pack_id"], early["pack_id"], dated["pack_id"]}) == 3
+    assert pack.build_pack(root, manifest)["digest"] == original["digest"]
+    assert pack.build_pack(root, {**request, "roster_as_of": "2025-09-08"})["digest"] == dated["digest"]
+    with closing(pack.open_pack(Path(dated["pack"]))) as conn:
+        assert conn.execute("SELECT team, date_basis FROM player_team_observation").fetchall() == [("JAX", "week_last_game")]
+        assert conn.execute("SELECT count(*) FROM stat_dataset WHERE source_id = 'dc.dst_points_allowed'").fetchone() == (0,)
+        assert conn.execute("SELECT src_team FROM adp_entry WHERE source_rank = 1").fetchone() == ("IND",)
