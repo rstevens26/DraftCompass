@@ -254,7 +254,12 @@ def score_config_pack(config, pack_db, season, season_type):
         subtotal = Decimal(0)
         coverage = Counter()
         for game_id, rows in groupby(facts, key=lambda row: row[2]):
-            result = score_game(config, position, {row[3]: row[4] for row in rows})
+            game_facts = {}
+            for _, _, _, code, value in rows:
+                if code in game_facts:
+                    raise DataError(f"Duplicate canonical stat for {uid}, {game_id}: {code}")
+                game_facts[code] = value
+            result = score_game(config, position, game_facts)
             games.append({"game": game_id, **result})
             coverage[result["status"]] += 1
             if result["points"] is not None:

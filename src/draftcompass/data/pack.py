@@ -13,9 +13,10 @@ from pathlib import Path
 from uuid import uuid4
 
 from .inputs import (
-    AVAILABILITY_FIELDS, BUILD_KEYS, REGISTRY_KEYS, DataError, MissingInput, atomic_write, availability_digest,
+    AVAILABILITY_FIELDS, BUILD_KEYS, DST_SOURCE_KEYS, REGISTRY_KEYS, DataError, MissingInput, atomic_write, availability_digest,
     cache_lock, csv_table, decimal_value, integer, json_line, load_adp, pinned_inputs, required, text, utc_now,
 )
+from .dst_points import populate_dst_points
 from .mapping import PLAYER_STATS, TEAM_STATS
 from .registry import (
     PLAYER_POSITIONS, TEAMS, TEAM_ALIASES, directory_rows, normalized_name, pinned_registry,
@@ -310,8 +311,9 @@ def build_pack(root, manifest):
     temporary = None
     try:
         season = integer(manifest.get("season"), "manifest season", minimum=1920)
+        dst_inputs = tuple(DST_SOURCE_KEYS) if DST_SOURCE_KEYS.keys() & manifest.keys() else ()
         keys = (*dict.fromkeys((*REGISTRY_KEYS, *BUILD_KEYS)),
-                *(key for key in ("previous_player_week", "previous_team_week") if key in manifest))
+                *(key for key in ("previous_player_week", "previous_team_week") if key in manifest), *dst_inputs)
         inputs = pinned_inputs(root, manifest, keys)
         report["inputs"] = {key: record[0] for key, record in inputs.items()}
         report["source_hashes"] = {key: record[1]["file_sha256"] for key, record in inputs.items()}
@@ -345,6 +347,9 @@ def build_pack(root, manifest):
             populate_registry(conn, registry, directory)
             populate_adp(conn, inputs["adp"], registry, directory, report)
             populate_stats(conn, inputs, registry, directory, season, report)
+            if dst_inputs:
+                report["dst_points_allowed"] = {}
+                populate_dst_points(conn, inputs["dst_pbp"], inputs["dst_schedule"], season, report["dst_points_allowed"])
             if report["unresolved"]:
                 raise DataError(f"{len(report['unresolved'])} ADP identities failed validation")
             checks = report["reconciliation"]

@@ -40,6 +40,15 @@ Approval for every entry: **Pending** [#8](https://github.com/rstevens26/DraftCo
 | `colair.beergoats_adp_2026` | The archived 116-player ADP list used in `design/pick-01.html` | Upstream: `ffc.adp`, 12-team PPR, fetched August 21–22, 2026 | T-ffc | As `ffc.adp` | As `ffc.adp` | Not applicable (archived) | As `ffc.adp` | None (frozen) | Not applicable | Pending [#8](https://github.com/rstevens26/DraftCompass/issues/8). Local test fixture only |
 | `mfl.api` | Owner's league settings and scoring rules | MyFantasyLeague exports `TYPE=league` and `TYPE=rules` | Public responses checked December 12, 2026 ET. Draft order and trades required authentication. License terms await review | **Unknown** | **Unknown** | **Unknown** | Unknown | Owner-initiated import | Yes | Pending [#8](https://github.com/rstevens26/DraftCompass/issues/8). [Phase C approval](https://github.com/rstevens26/DraftCompass/issues/45#issuecomment-7664926530) covers development for Rob’s league |
 
+## Phase B.1 local development inputs
+
+Rob approved these uses for local development under [#56](https://github.com/rstevens26/DraftCompass/issues/56). This does not resolve release use under #8. Raw files, provider packs, and play-level reports stay local.
+
+| Source ID | Input and approved use | Terms and release status |
+| --- | --- | --- |
+| `nflverse.pbp` | 2025 play-by-play for the OPA/STPA ledger. [nflverse PBP release](https://github.com/nflverse/nflverse-data/releases/tag/pbp) | T-nflverse. Commercial use, redistribution, and release owner-side fetch pending #8. |
+| `nflverse.schedule` | Published schedule and final scores for independent DST reconciliation. [nflverse schedules release](https://github.com/nflverse/nflverse-data/releases/tag/schedules) | T-nflverse. Commercial use, redistribution, and release owner-side fetch pending #8. |
+
 ## Not yet chosen
 
 Projections, injury status, and depth-chart roles have no source yet. They are deferred until ranking moves beyond ADP (#13).

@@ -1,6 +1,7 @@
 """Synthetic source fixtures for the Phase B reference pack."""
 
 import csv
+import gzip
 from contextlib import closing
 import io
 import json
@@ -15,8 +16,9 @@ import pytest
 from draftcompass.data import pack
 from draftcompass.data.__main__ import main
 from draftcompass.data.export import export_mockup
+from draftcompass.data.dst_points import PBP_COLUMNS, SCHEDULE_COLUMNS
 from draftcompass.data.inputs import (
-    FFC, SOURCE_KEYS, DataError, archived_adp, availability_digest, cache_record, json_line,
+    DST_SOURCE_KEYS, FFC, SOURCE_KEYS, DataError, archived_adp, availability_digest, cache_record, json_line,
     load_adp, pinned_inputs, read_json,
 )
 from draftcompass.data.registry import (
@@ -326,3 +328,43 @@ def test_path_override_manifest_and_backup(pinned, tmp_path, monkeypatch):
     assert set((backup / "versions").iterdir())
     assert backup_registry(root, tmp_path / "second backup") == manifest["registry"]
     assert main(["build", "--manifest", str(tmp_path / "missing.json")]) == 3
+
+
+def test_dst_enrichment_is_opt_in_and_preserves_old_pack(pinned):
+    root, manifest = pinned
+    before = pack.build_pack(root, manifest)
+    old_path = Path(before["pack"])
+    old_bytes = old_path.read_bytes()
+    fixtures = fixture_sources()
+    expanded = dict(manifest)
+    team_week = fixtures["team_week"].decode().strip().splitlines()
+    team_week.extend(line.replace("JAX,2025", "IND,2025", 1).replace(",IND,", ",JAX,", 1) for line in team_week[1:])
+    team_reg = fixtures["team_reg"].decode().strip().splitlines()
+    team_reg.append(team_reg[-1].replace("JAX", "IND", 1))
+    for key, raw in (("team_week", "\n".join(team_week)), ("team_reg", "\n".join(team_reg))):
+        expanded[key] = cache_record(root, SOURCE_KEYS[key][0], (raw + "\n").encode(), "https://example.invalid/synthetic")
+
+    schedule = []
+    plays = []
+    for week, game in enumerate(("2025_01_IND_JAX", "2025_02_JAX_IND"), 1):
+        value = {"season": 2025, "game_type": "REG", "week": week, "game_id": game, "home_team": "IND",
+                 "away_team": "JAX", "home_score": 3, "away_score": 0}
+        schedule.append([value.get(column, "") for column in SCHEDULE_COLUMNS])
+        value.update(season_type="REG", play_id=1, total_home_score=3, total_away_score=0, posteam="IND", field_goal_result="made")
+        plays.append([value.get(column, "") for column in PBP_COLUMNS])
+    expanded["dst_schedule"] = cache_record(root, DST_SOURCE_KEYS["dst_schedule"][0], csv_data(SCHEDULE_COLUMNS, schedule),
+                                            "https://example.invalid/scores")
+    expanded["dst_pbp"] = cache_record(root, DST_SOURCE_KEYS["dst_pbp"][0], gzip.compress(csv_data(PBP_COLUMNS, plays), mtime=0),
+                                       "https://example.invalid/plays")
+    result = pack.build_pack(root, expanded)
+    assert result["digest"] != before["digest"]
+    assert pack.build_pack(root, expanded)["digest"] == result["digest"]
+    assert pack.build_pack(root, manifest)["digest"] == before["digest"]
+    assert old_path.read_bytes() == old_bytes
+    report = read_json(Path(result["report"]))["dst_points_allowed"]
+    assert report["team_games"] == {"REG": 4}
+    with closing(pack.open_pack(Path(result["pack"]))) as conn:
+        rows = conn.execute("SELECT player_uid, stat_code, value FROM player_game_stat WHERE stat_code = 'opa' ORDER BY player_uid, week")
+        assert rows.fetchall() == [("dst-IND", "opa", "0")] * 2 + [("dst-JAX", "opa", "3")] * 2
+    with pytest.raises(DataError, match="failed event classification, final-score reconciliation, or weekly matchup parity"):
+        pack.build_pack(root, {**expanded, "team_week": manifest["team_week"], "team_reg": manifest["team_reg"]})

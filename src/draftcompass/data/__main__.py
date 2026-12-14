@@ -8,7 +8,7 @@ import sys
 
 from .export import export_mockup
 from .inputs import (
-    DataError, FFC, MissingInput, NetworkFailure, archived_adp, cache_record,
+    DST_SOURCE_KEYS, NFLVERSE, DataError, FFC, MissingInput, NetworkFailure, archived_adp, cache_record,
     data_directory, fetch, outside_repository, read_bytes, read_json,
 )
 from .pack import build_pack
@@ -22,6 +22,9 @@ def parser():
     fetch_cmd.add_argument("provider", choices=("nflverse", "ffc"))
     archive = commands.add_parser("import-archive", help="pin the approved August 2026 ADP archive")
     archive.add_argument("path", type=Path)
+    dst = commands.add_parser("import-dst", help="pin private play-by-play and final-score inputs for DST scoring")
+    dst.add_argument("--play-by-play", type=Path, required=True)
+    dst.add_argument("--schedule", type=Path, required=True)
     registry = commands.add_parser("register", help="update the local player registry")
     registry.add_argument("--manifest", type=Path, required=True)
     registry.add_argument("--aliases", type=Path)
@@ -47,6 +50,10 @@ def main(argv=None):
             data = read_bytes(args.path)
             _, _, evidence = archived_adp(data)
             result = {"adp": cache_record(root, "ffc.adp", data, f"{FFC}/adp/ppr", archive_evidence=evidence)}
+        elif args.command == "import-dst":
+            raw = {"dst_pbp": read_bytes(args.play_by_play), "dst_schedule": read_bytes(args.schedule)}
+            result = {key: cache_record(root, source, raw[key], f"{NFLVERSE}/{release}/{filename}")
+                      for key, (source, release, filename) in DST_SOURCE_KEYS.items()}
         elif args.command == "register":
             result = register(root, read_json(args.manifest), args.aliases, args.merges)
         elif args.command == "build":
