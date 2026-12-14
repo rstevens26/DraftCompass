@@ -31,6 +31,10 @@ class NetworkFailure(DataError):
 
 NFLVERSE = "https://github.com/nflverse/nflverse-data/releases/download"
 FFC = "https://fantasyfootballcalculator.com"
+DST_SOURCE_KEYS = {
+    "dst_pbp": ("nflverse.pbp", "pbp", "play_by_play_2025.csv.gz"),
+    "dst_schedule": ("nflverse.schedule", "schedules", "games.csv"),
+}
 SOURCE_KEYS = {
     "player_directory": ("nflverse.players", "players", "players.csv"),
     "player_week": ("nflverse.stats_player_week", "stats_player", "stats_player_week_2025.csv"),
@@ -254,6 +258,7 @@ def fetch(root, provider):
 
 
 def pinned_inputs(root, manifest, keys):
+    sources = SOURCE_KEYS | DST_SOURCE_KEYS
     cache = read_json(root / "raw" / "manifest.json")
     selected = {}
     for key in keys:
@@ -261,7 +266,7 @@ def pinned_inputs(root, manifest, keys):
         if not isinstance(input_id, str) or input_id not in cache:
             raise MissingInput(f"Manifest must name a cached input ID for {key}: {input_id!r}")
         record = cache[input_id]
-        source_id = "ffc.adp" if key == "adp" else SOURCE_KEYS[key.removeprefix("previous_")][0]
+        source_id = "ffc.adp" if key == "adp" else sources[key.removeprefix("previous_")][0]
         if record["source_id"] != source_id or input_id != f"{source_id}@{record['file_sha256'][:12]}":
             raise DataError(f"Wrong source or input ID for {key}: {input_id}")
         digest = record["file_sha256"]
