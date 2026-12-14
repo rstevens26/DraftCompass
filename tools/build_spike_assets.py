@@ -73,6 +73,44 @@ def build_desktop_shell(pilot):
     markup = markup.replace('Why consider</th>', 'Availability at your next pick</th>')
     markup = markup.replace('Read-only preview</small>', 'Choose a player to review the pick.</small>')
     markup = markup.replace('DraftCompass · Read-only Windows preview', 'DraftCompass')
+    markup = markup.replace('      </header>\n      <div class="player-board">', '''        <section class="pick-entry" aria-label="Pick entry">
+          <label for="entry-query">Search players</label>
+          <input id="entry-query" class="control" type="search" role="combobox" aria-autocomplete="list"
+                 aria-expanded="false" aria-controls="entry-matches" autocomplete="off">
+          <details id="entry-facets">
+            <summary>Search filters</summary>
+            <label for="entry-team">Search team</label><select id="entry-team"></select>
+            <label for="entry-position">Search position</label><select id="entry-position"></select>
+          </details>
+          <p id="entry-context" class="muted" role="status"></p>
+          <button id="cancel-correction" class="control" type="button" hidden>Cancel correction</button>
+          <p id="entry-result" class="muted" role="status"></p>
+          <ul id="entry-matches" role="listbox" aria-label="Matching players" hidden></ul>
+        </section>
+      </header>
+      <div class="player-board">''')
+    markup = markup.replace('          <button class="control primary" id="confirm-pick"',
+                            '          <button class="control" id="undo-pick" type="button" disabled>Undo last pick</button>\n'
+                            '          <button class="control primary" id="confirm-pick"')
+    markup = markup.replace('Pick someone not on this list (coming later)', 'Search every available player')
+    markup = markup.replace('<tr class="other-player" id="other-player" tabindex="-1" aria-disabled="true">',
+                            '<tr class="other-player" id="other-player">').replace('<strong>Other player…</strong>',
+                            '<button id="other-entry" class="control" type="button">Other player…</button>')
+    markup = markup.replace('  <footer>', '  <details id="pick-history"><summary>Pick history</summary><ol id="history-list"></ol></details>\n  <footer>', 1)
+    markup = markup.replace('</head>', '''<style>
+.pick-entry { padding: 8px 18px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 9px; }
+.pick-entry label, #pick-history summary { font-weight: 650; }
+#entry-query { min-width: 160px; flex: 1 1 190px; }
+#entry-matches { flex: 1 0 100%; max-height: 160px; overflow: auto; list-style: none; margin: 0; padding: 0; }
+#entry-matches li { padding: 4px 8px; cursor: pointer; }
+#entry-matches li[aria-selected="true"] { background: var(--mint); outline: 1px solid var(--green); }
+#history-list { max-height: 260px; overflow: auto; }
+#history-list li { padding: 4px; }
+#history-list button { margin-left: 8px; }
+.pick-entry :disabled, #undo-pick:disabled, #history-list button:disabled, #other-entry:disabled, #clear-filters:disabled {
+  opacity: .55; cursor: default;
+}
+</style></head>''')
     markup = markup.replace('</main>', '''  <dialog id="pick-dialog" aria-labelledby="pick-dialog-title">
     <h2 id="pick-dialog-title">Record pick</h2>
     <p id="pick-dialog-detail"></p>

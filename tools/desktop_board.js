@@ -12,6 +12,13 @@ const tableHeader = element(".rankings-table thead th");
 const rows = element("#player-rows");
 const other = element("#other-player");
 const footer = element(".board-footer");
+const query = element("#entry-query");
+const matches = element("#entry-matches");
+const searchTeam = element("#entry-team");
+const searchPosition = element("#entry-position");
+const undo = element("#undo-pick");
+const cancelCorrection = element("#cancel-correction");
+const otherEntry = element("#other-entry");
 const review = element("#confirm-pick");
 const dialog = element("#pick-dialog");
 const record = element("#record-pick");
@@ -25,6 +32,11 @@ let acknowledged = false;
 let activeRow = null;
 let writeRequest = null;
 let queuedFilter = false;
+let queuedRow = null;
+let entryContext = null;
+let searchGeneration = 0;
+let activeMatch = -1;
+let searchOpen = false;
 
 function rpc(method, ...args) {
   return new Promise((resolve, reject) => {
@@ -63,15 +75,25 @@ function selected() {
 
 function reflectConfirm() {
   const pick = liveView.board.on_clock;
+  const pendingBoard = busy || !ready || !acknowledged;
   const active = filters();
   const shown = liveView.board.filters;
-  review.disabled = !ready || busy || !acknowledged || active.team !== shown.team ||
+  rows.setAttribute("aria-busy", String(pendingBoard));
+  review.disabled = pendingBoard || active.team !== shown.team ||
     active.position !== shown.position || !pickedOnCurrentBoard();
-  review.textContent = selected() && pick ? `Confirm ${selected().name} · pick ${pick.overall_pick}` : "Confirm pick";
+  const correction = liveView.board.correction_target;
+  review.textContent = correction ? `Review correction · pick ${correction.overall_pick}` :
+    selected() && pick ? `Confirm ${selected().name} · pick ${pick.overall_pick}` : "Confirm pick";
+  undo.disabled = pendingBoard || !liveView.board.pick_history.length;
+  otherEntry.disabled = query.disabled = pendingBoard || (!pick && !correction);
+  searchTeam.disabled = searchPosition.disabled = query.disabled;
+  cancelCorrection.disabled = pendingBoard;
+  element("#clear-filters").disabled = pendingBoard;
+  for (const button of element("#history-list").querySelectorAll("button")) button.disabled = pendingBoard;
 }
 
 function pickedOnCurrentBoard() {
-  return Boolean(liveView.board.on_clock && liveView.board.on_clock_remaining > 0 && selected());
+  return Boolean(selected() && (liveView.board.correction_target || (liveView.board.on_clock && liveView.board.on_clock_remaining > 0)));
 }
 
 function setActive(row, focus = false) {
@@ -163,7 +185,7 @@ function renderRows(data, focusUid) {
   const recommended = data.ranked.map((item) => item.player_uid);
   const replacements = data.display_slots.map((player) => makeRow(player, recommended.indexOf(player?.player_uid)));
   rows.replaceChildren(...replacements, other);
-  other.hidden = data.status === "draft_complete";
+  other.hidden = data.status === "draft_complete" && !data.correction_target;
   const options = replacements.filter((row) => row.classList.contains("player-row"));
   const target = options.find((row) => row.dataset.uid === focusUid);
   setActive(target ?? options[0] ?? (other.hidden ? null : other), Boolean(focusUid && (target || options.length)));
@@ -215,6 +237,22 @@ function renderStats(data) {
   }));
 }
 
+function renderHistory(data) {
+  const scope = data.correction_target;
+  text("#entry-context", scope ? `Correcting pick ${scope.overall_pick} · ${scope.name} · ${scope.team_name}` : "");
+  cancelCorrection.hidden = !scope;
+  element("#history-list").replaceChildren(...Array.from(data.pick_history).reverse().map((pick) => {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "control";
+    button.dataset.target = pick.seq;
+    button.textContent = `Correct pick ${pick.overall_pick}`;
+    item.append(`Pick ${pick.overall_pick} · ${pick.name} · ${pick.team_name}`, button);
+    return item;
+  }));
+}
+
 function paint(next, focusUid) {
   liveView = next;
   acknowledged = false;
@@ -222,6 +260,7 @@ function paint(next, focusUid) {
   renderHeader(data);
   renderRows(data, focusUid);
   renderStats(data);
+  renderHistory(data);
   text("#selected-player", selected() ? `Selected: ${selected().name}` : "Select a player");
   reflectConfirm();
 }
@@ -232,9 +271,14 @@ async function acknowledgeCurrent() {
   acknowledged = true;
 }
 
+function focusUnchanged(previous) {
+  return [previous, document.body].includes(document.activeElement);
+}
+
 async function draw(selectedUid, focusUid) {
-  const next = await action("board", filters(), selectedUid ?? null);
-  paint(next, focusUid);
+  const previous = document.activeElement;
+  const next = await action("board", filters(), selectedUid ?? null, entryContext);
+  paint(next, focusUnchanged(previous) ? focusUid : null);
   await acknowledgeCurrent();
 }
 
@@ -242,11 +286,14 @@ async function update(operation) {
   if (busy || !ready) return;
   busy = true;
   reflectConfirm();
-  text("#confirm-hint", "");
+  text("#confirm-hint", "Updating the draft board…");
   try {
     await operation();
+    text("#confirm-hint", "");
   } catch (error) {
     if (error.code === "stale") {
+      entryContext = null;
+      hideMatches();
       try {
         await draw(null, null);
       } catch {
@@ -260,8 +307,19 @@ async function update(operation) {
     if (queuedFilter) {
       queuedFilter = false;
       update(() => draw(selected()?.player_uid, null));
+    } else if (queuedRow) {
+      const uid = queuedRow;
+      queuedRow = null;
+      if (Array.from(rows.querySelectorAll(".player-row")).some((row) => row.dataset.uid === uid)) {
+        update(() => draw(uid, uid));
+      }
     }
   }
+}
+
+function chooseRow(row) {
+  if (busy) queuedRow = row.dataset.uid;
+  else update(() => draw(row.dataset.uid, row.dataset.uid));
 }
 
 rows.addEventListener("focusin", (event) => {
@@ -270,14 +328,14 @@ rows.addEventListener("focusin", (event) => {
 });
 rows.addEventListener("click", (event) => {
   const row = event.target.closest(".player-row");
-  if (row) update(() => draw(row.dataset.uid, row.dataset.uid));
+  if (row) chooseRow(row);
 });
 rows.addEventListener("keydown", (event) => {
   const row = event.target.closest(".player-row");
   if (!row) return;
   if (event.key === "Enter" || event.key === " ") {
     event.preventDefault();
-    update(() => draw(row.dataset.uid, row.dataset.uid));
+    chooseRow(row);
     return;
   }
   const choices = [...rows.querySelectorAll(".player-row")];
@@ -297,20 +355,137 @@ for (const control of [team, position]) {
 }
 element("#clear-filters").addEventListener("click", () => {
   team.value = position.value = "all";
-  update(async () => { await draw(null, null); activeRow?.focus(); });
+  update(async () => {
+    const previous = document.activeElement;
+    await draw(null, null);
+    if (focusUnchanged(previous)) activeRow?.focus();
+  });
 });
 
-review.addEventListener("click", () => {
-  if (review.disabled) return;
-  const {on_clock: pick, after_seq: sequence} = liveView.board;
-  const player = selected();
+function description(player) {
+  const club = player.nfl_team ?? "Team unknown";
+  const date = player.team_history ? ` · ${player.team_history.text}` : "";
+  return `${player.name} · ${player.position} · ${club}${date}${player.adp_rank === null ? " · No ADP" : ""}`;
+}
+
+function hideMatches() {
+  searchGeneration += 1;
+  searchOpen = false;
+  matches.hidden = true;
+  query.setAttribute("aria-expanded", "false");
+  query.removeAttribute("aria-activedescendant");
+  text("#entry-result", "");
+}
+
+function setMatch(index) {
+  const options = Array.from(matches.children);
+  if (!options.length) return;
+  activeMatch = Math.max(0, Math.min(index, options.length - 1));
+  options.forEach((item, i) => item.setAttribute("aria-selected", String(i === activeMatch)));
+  const item = options[activeMatch];
+  query.setAttribute("aria-activedescendant", item.id);
+  item.scrollIntoView({block: "nearest"});
+}
+
+async function refreshSearch() {
+  if (!ready || busy) return;
+  searchOpen = true;
+  const generation = ++searchGeneration;
+  const display = liveView.display_id;
+  const facets = {team: searchTeam.value === "all" ? null : searchTeam.value === "unknown" ? "unknown" : searchTeam.value.toUpperCase(),
+    position: searchPosition.value === "all" ? null : searchPosition.value.toUpperCase()};
+  try {
+    const result = await action("search", display, query.value, facets, entryContext?.target_seq ?? null);
+    if (generation !== searchGeneration || display !== liveView.display_id || !searchOpen) return;
+    matches.replaceChildren(...result.matches.map((player, index) => {
+      const item = document.createElement("li");
+      item.id = `entry-match-${index}`;
+      item.setAttribute("role", "option");
+      item.dataset.uid = player.player_uid;
+      item.textContent = description(player);
+      return item;
+    }));
+    text("#entry-result", result.total ? `Showing ${result.matches.length} of ${result.total} matching players.` : "No available players match.");
+    matches.hidden = !result.matches.length;
+    query.setAttribute("aria-expanded", String(!matches.hidden));
+    setMatch(0);
+  } catch (error) {
+    if (generation === searchGeneration) text("#entry-result", error.message);
+  }
+}
+
+function selectEntry(item) {
+  if (!item || busy || matches.hidden) return;
+  hideMatches();
+  entryContext ??= {target_seq: null};
+  update(async () => {
+    const previous = document.activeElement;
+    await draw(item.dataset.uid, null);
+    window.requestAnimationFrame(() => { if (focusUnchanged(previous)) review.focus(); });
+  });
+}
+
+query.addEventListener("focus", refreshSearch);
+query.addEventListener("input", refreshSearch);
+searchTeam.addEventListener("change", refreshSearch);
+searchPosition.addEventListener("change", refreshSearch);
+query.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") hideMatches();
+  if (event.key === "Enter" && !matches.hidden) {
+    event.preventDefault();
+    selectEntry(matches.children[activeMatch]);
+  }
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    if (matches.hidden) refreshSearch();
+    else setMatch(activeMatch + (event.key === "ArrowDown" ? 1 : -1));
+  }
+});
+matches.addEventListener("click", (event) => selectEntry(event.target.closest("[role=option]")));
+otherEntry.addEventListener("click", () => { query.focus(); refreshSearch(); });
+element("#history-list").addEventListener("click", (event) => {
+  const target = event.target.closest("button[data-target]");
+  if (!target) return;
+  update(async () => {
+    entryContext = {target_seq: Number(target.dataset.target)};
+    await draw(null, null);
+    window.requestAnimationFrame(() => { query.focus(); refreshSearch(); });
+  });
+});
+cancelCorrection.addEventListener("click", () => update(async () => {
+  entryContext = null;
+  hideMatches();
+  await draw(null, null);
+  query.focus();
+}));
+
+function openAction(method, pick, player, prompt) {
   const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (value) => value.toString(16).padStart(2, "0")).join("");
-  writeRequest = [liveView.display_id, id, sequence, pick.overall_pick, pick.team_id, player.player_uid];
-  const prompt = `Record ${player.name} at pick ${pick.overall_pick} for ${pick.team_name}`;
+  const args = [liveView.display_id, id, liveView.board.after_seq, pick.overall_pick, pick.team_id];
+  if (player) args.push(player.player_uid);
+  if (method !== "confirm") args.push(pick.seq);
+  writeRequest = [method, ...args];
   text("#pick-dialog-detail", `${prompt}?`);
   record.textContent = prompt;
   record.disabled = false;
   dialog.showModal();
+}
+
+review.addEventListener("click", () => {
+  if (review.disabled) return;
+  const player = selected();
+  const target = liveView.board.correction_target;
+  if (target) {
+    openAction("correct", target, player, `Correct pick ${target.overall_pick} for ${target.team_name} from ${target.name} to ${player.name}`);
+  } else {
+    const pick = liveView.board.on_clock;
+    openAction("confirm", pick, player, `Record ${player.name} at pick ${pick.overall_pick} for ${pick.team_name}`);
+  }
+});
+undo.addEventListener("click", () => {
+  if (undo.disabled) return;
+  const pick = liveView.board.pick_history.at(-1);
+  openAction("undo", pick, null, `Undo pick ${pick.overall_pick} (${pick.name}, ${pick.team_name})`);
 });
 element("#cancel-record").addEventListener("click", () => dialog.close());
 record.addEventListener("click", (event) => {
@@ -319,15 +494,19 @@ record.addEventListener("click", (event) => {
   writeRequest = null;
   record.disabled = true;
   dialog.close();
+  const previous = document.activeElement;
   update(async () => {
     try {
-      await action("confirm", ...request);
+      await action(...request);
     } catch (error) {
       if (error.code) throw error;
-      await action("confirm", ...request);
+      await action(...request);
     }
+    entryContext = null;
+    hideMatches();
+    query.value = "";
     await draw(null, null);
-    activeRow?.focus();
+    if (focusUnchanged(previous)) activeRow?.focus();
   });
 });
 
@@ -342,6 +521,8 @@ window.addEventListener("resize", sizeList);
 for (const option of Array.from(position.options)) {
   if (option.value !== "all" && !liveView.board.eligible_positions.includes(option.value.toUpperCase())) option.remove();
 }
+searchTeam.replaceChildren(...Array.from(team.options, (option) => option.cloneNode(true)), new Option("Team unknown", "unknown"));
+searchPosition.replaceChildren(...Array.from(position.options, (option) => option.cloneNode(true)));
 paint(liveView, null);
 sizeList();
 transport?.addEventListener("message", ({data}) => {
