@@ -134,7 +134,7 @@ def compare_selected(choice, ranked):
     }
 
 
-def advise(path, draft_id, pack_path=None, *, team=None, position=None, selected=None, desktop=False):
+def advise(path, draft_id, pack_path=None, *, team=None, position=None, selected=None, desktop=False, entry=False):
     normalized_team = team_code(team) if team is not None else None
     normalized_position = position_code(position) if position is not None else None
     if normalized_position is not None and normalized_position not in POSITIONS:
@@ -162,7 +162,8 @@ def advise(path, draft_id, pack_path=None, *, team=None, position=None, selected
     remaining = config['active_roster_size'] - len(roster)
     current = board['next_pick']
     next_pick = next_owned_turn(config, current, owner)
-    available = set(board['available']) if current and (remaining > 0 or desktop) else set()
+    legal = set(board['available'])
+    available = legal if current and (remaining > 0 or desktop) else set()
 
     def matching(uid):
         return uid in available and (normalized_position is None or normalized_position == engine.players[uid][1]) and (
@@ -173,7 +174,7 @@ def advise(path, draft_id, pack_path=None, *, team=None, position=None, selected
     unranked = [candidate(uid, engine.players, adp, teams, scoring, next_pick) for uid in sorted(available - adp.keys()) if matching(uid)]
     selection = None
     if selected is not None:
-        if matching(selected):
+        if matching(selected) or (desktop and entry and selected in legal):
             selection = {'status': 'selected', 'player': candidate(selected, engine.players, adp, teams, scoring, next_pick)}
             selection['comparison'] = compare_selected(selection['player'], ranked)
         else:
@@ -210,6 +211,7 @@ def advise(path, draft_id, pack_path=None, *, team=None, position=None, selected
     }
     if desktop:
         result.update(desktop_context(config, board, owners, engine.players, ranked, selected_stats))
+        result['entry_pool'] = [candidate(uid, engine.players, adp, teams, scoring, next_pick) for uid in sorted(legal)]
     return result
 
 
@@ -222,8 +224,9 @@ def desktop_context(config, board, owners, players, ranked, selected_stats):
         on_deck = {'overall_pick': slot['overall_pick'], 'team_name': owners[slot['current_team_id']]}
     else:
         on_deck = None
+    history = [{**pick, 'name': players[pick['player_uid']][0], 'team_name': owners[pick['team_id']]} for pick in picks]
     return {
-        'ranked_all': ranked, 'eligible_positions': config['draft_positions'], 'on_deck': on_deck,
+        'pick_history': history, 'ranked_all': ranked, 'eligible_positions': config['draft_positions'], 'on_deck': on_deck,
         'last_pick': {**picks[-1], 'name': players[picks[-1]['player_uid']][0]} if picks else None, 'pick_count': len(picks), 'selected_stats': selected_stats,
         'on_clock_remaining': config['active_roster_size'] - len(board['rosters'][current['team_id']]) if current else 0,
         'league_name': config['league_name'], 'league_season': config['season'], 'team_count': config['team_count'],

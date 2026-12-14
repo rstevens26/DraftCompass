@@ -167,3 +167,180 @@ def test_browser_keyboard_confirms_through_real_controller(assets, saved):
         playwright.expect(page.locator('.player-row')).to_have_count(7)
         assert events(saved[0]) == 1 and not errors
         browser.close()
+
+
+@pytest.fixture
+def full_draft(assets, tmp_path, league_config):
+    from draftcompass.data.pack import canonical_digest
+    from draftcompass.draft.replay import new_draft
+    from draftcompass.league.config import import_config
+
+    pack = tmp_path / 'full-pack.sqlite'
+    shutil.copyfile(assets / 'demo-pack.sqlite', pack)
+    with closing(sqlite3.connect(pack)) as conn:
+        for rank in range(9, 222):
+            uid = f'fixture-{rank:03}'
+            name = f'Fixture Player {rank:03}' if rank != 221 else 'Unranked Fixture Prospect'
+            conn.execute("INSERT INTO player VALUES (?, 'player', ?, 'RB', NULL, NULL, NULL)", (uid, name))
+            if rank != 221:
+                conn.execute("INSERT INTO adp_entry VALUES ('demo-adp', ?, ?, ?, NULL, NULL, NULL, NULL, NULL, ?, 'DET', 'RB')",
+                             (uid, rank, str(rank), name))
+        digest = canonical_digest(conn)
+        conn.execute('UPDATE data_pack SET pack_id = ?, digest = ?', (f'dp-{digest[:12]}', digest))
+        conn.commit()
+    workspace = tmp_path / 'full-workspace.sqlite'
+    version = import_config(workspace, league_config)['version_id']
+    new_draft(workspace, version, pack, kind='practice', draft_id='full-draft')
+    return workspace, 'full-draft', pack
+
+
+def launch_board(browser, template, saved, messages):
+    page = browser.new_page(offline=True, viewport={'width': 960, 'height': 700})
+    controller = DraftController(*saved)
+    bridge = DraftBridge(controller)
+    methods = {method.__name__: method for method in bridge.methods()}
+
+    def dispatch(packet):
+        result = methods[packet[0]](*packet[1])
+        if packet[0] == 'board' and result['ok']:
+            messages.append(result['value']['board'])
+        return {'id': packet[2], 'response': result}
+
+    page.expose_function('dispatchLocal', dispatch)
+    page.evaluate('''() => {
+        const transport = new EventTarget();
+        transport.postMessage = async (packet) => transport.dispatchEvent(new MessageEvent('message', {data: await dispatchLocal(packet)}));
+        window.chrome ??= {};
+        window.chrome.webview = transport;
+    }''')
+    initial = controller.board(controller.session_id, ALL)
+    messages.append(initial['board'])
+    page.set_content(render_desktop(template, controller.session_id, initial))
+    page.evaluate('''() => chrome.webview.dispatchEvent(new MessageEvent('message', {data:{ready:true}}))''')
+    return page
+
+
+def pick_record(page, playwright):
+    review = page.locator('#confirm-pick')
+    playwright.expect(review).to_be_enabled()
+    review.press('Enter')
+    playwright.expect(page.locator('#pick-dialog')).to_be_visible()
+    page.locator('#record-pick').press('Enter')
+
+
+def choose_search(page, playwright, value):
+    search = page.get_by_role('combobox', name='Search players')
+    playwright.expect(search).to_be_enabled()
+    search.focus()
+    search.press('ControlOrMeta+a')
+    search.press_sequentially(value)
+    playwright.expect(page.get_by_role('option', name=value, exact=False)).to_have_count(1)
+    search.press('Enter')
+
+
+def test_full_traded_draft_keyboard_search_other_correction_undo_and_restart(assets, full_draft, league_config):
+    playwright = pytest.importorskip('playwright.sync_api')
+    from draftcompass.league.config import normalize_config
+
+    order = normalize_config(league_config)['order']
+    template = (assets / 'desktop.html').read_text(encoding='utf-8')
+    starting = set(show_draft(*full_draft)['available'])
+    expected = {}
+    messages = []
+    errors = []
+    with playwright.sync_playwright() as runtime:
+        browser = runtime.chromium.launch(executable_path=os.environ.get('DRAFTCOMPASS_TEST_CHROMIUM'))
+        page = launch_board(browser, template, full_draft, messages)
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        for slot in order:
+            pick = slot['overall_pick']
+            owner = slot['current_team_id']
+            playwright.expect(page.locator('#pick-number')).to_have_text(str(pick))
+            playwright.expect(page.locator('#player-rows')).to_have_attribute('aria-busy', 'false')
+            if pick == 1:
+                choose_search(page, playwright, 'Sample Runner A')
+                uid = 'demo-1'
+            elif pick == 16:
+                page.locator('#ranking-team').select_option('chi')
+                playwright.expect(page.locator('.empty-slot')).to_have_count(5)
+                page.get_by_role('button', name='Other player…').press('Enter')
+                choose_search(page, playwright, 'Unranked Fixture Prospect')
+                uid = 'fixture-221'
+            else:
+                row = page.locator('.player-row').first
+                uid = row.get_attribute('data-uid')
+                if pick == 214:
+                    assert len(show_draft(*full_draft)['rosters']['04']) == 18
+                    choose_search(page, playwright, row.locator('.player').inner_text())
+                else:
+                    row.press('Enter')
+            pick_record(page, playwright)
+            expected[pick] = (owner, uid)
+            playwright.expect(page.locator('#drafted-count')).to_have_text(str(pick))
+            if pick == 16:
+                page.locator('#ranking-team').select_option('all')
+                playwright.expect(page.locator('.player-row').first).to_be_visible()
+            if pick == 2:
+                undo = page.get_by_role('button', name='Undo last pick')
+                playwright.expect(undo).to_be_enabled()
+                undo.press('Enter')
+                page.locator('#record-pick').press('Enter')
+                playwright.expect(page.locator('#pick-number')).to_have_text('2')
+                row = page.locator('.player-row').first
+                assert row.get_attribute('data-uid') == uid
+                row.press('Enter')
+                pick_record(page, playwright)
+                playwright.expect(page.locator('#pick-number')).to_have_text('3')
+            if pick == 10:
+                page.locator('#pick-history summary').press('Enter')
+                page.get_by_role('button', name='Correct pick 1', exact=True).press('Enter')
+                playwright.expect(page.locator('#entry-context')).to_contain_text('Correcting pick 1')
+                choose_search(page, playwright, 'Fixture Player 220')
+                pick_record(page, playwright)
+                expected[1] = (order[0]['current_team_id'], 'fixture-220')
+                playwright.expect(page.locator('#entry-context')).to_have_text('')
+                playoff = page.locator('#pick-history summary')
+                playoff.press('Enter')
+            if pick == 108:
+                frame = canonical_json(messages[-1])
+                page.close()
+                page = launch_board(browser, template, full_draft, messages)
+                page.on('pageerror', lambda error: errors.append(str(error)))
+                playwright.expect(page.locator('#pick-number')).to_have_text('109')
+                assert canonical_json(messages[-1]) == frame
+            replay = show_draft(*full_draft)
+            assert [(event['overall_pick'], event['team_id'], event['player_uid']) for event in replay['picks']] == [
+                (index, *target) for index, target in expected.items()
+            ]
+            assert replay['rosters'] == {team: [player for selected_team, player in expected.values() if selected_team == team]
+                                         for team in league_config['snake_order']}
+            assert set(replay['available']) == starting - {player for _, player in expected.values()}
+        playwright.expect(page.locator('#turn-state')).to_have_text('Draft complete')
+        assert len(expected) == 216 and events(full_draft[0]) == 219 and not errors
+        browser.close()
+
+
+def test_correction_search_and_undo_after_the_last_pick(assets, tmp_path, league_config):
+    from draftcompass.draft.replay import new_draft
+    from draftcompass.league.config import import_config
+
+    path = tmp_path / 'solo.sqlite'
+    pack = assets / 'demo-pack.sqlite'
+    league_config.update(teams=[{'team_id': '04', 'name': 'Solo team', 'is_me': True}], snake_order=['04'], rounds=1, trades=[])
+    version = import_config(path, league_config)['version_id']
+    new_draft(path, version, pack, draft_id='solo')
+    submit(path, 'solo', pack, 'pick_confirmed', 'last-pick', 0, 1, '04', 'demo-1')
+    controller = DraftController(path, 'solo', pack)
+    session = controller.session_id
+    completed = controller.board(session, ALL)
+    assert controller.search(session, completed['display_id'], '', ALL)['total'] == 0
+    results = controller.search(session, completed['display_id'], 'Sample Runner B', ALL, 1)
+    assert [player['player_uid'] for player in results['matches']] == ['demo-2']
+    target = controller.board(session, {'team': 'CIN', 'position': 'WR'}, 'demo-2', {'target_seq': 1})
+    assert target['board']['correction_target']['player_uid'] == 'demo-1'
+    controller.acknowledge(session, target['display_id'])
+    assert controller.correct(session, target['display_id'], 'replacement', 1, 1, '04', 'demo-2', 1)['seq'] == 2
+    latest = controller.board(session, ALL)
+    controller.acknowledge(session, latest['display_id'])
+    assert controller.undo(session, latest['display_id'], 'undo', 2, 1, '04', 2)['seq'] == 3
+    assert show_draft(path, 'solo', pack)['next_pick'] == {'overall_pick': 1, 'team_id': '04'}

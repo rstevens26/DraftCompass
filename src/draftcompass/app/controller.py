@@ -2,6 +2,7 @@
 
 from collections import OrderedDict
 from dataclasses import dataclass
+from decimal import Decimal
 import json
 from pathlib import Path
 import sqlite3
@@ -12,7 +13,7 @@ from draftcompass.advise import advise, canonical_json, record_display
 from draftcompass.advise.board import RANKED_LIMIT
 from draftcompass.advise.record import RejectedDisplay
 from draftcompass.data.inputs import DataError
-from draftcompass.data.registry import POSITIONS, TEAMS
+from draftcompass.data.registry import POSITIONS, TEAMS, normalized_name
 from draftcompass.draft.replay import RejectedPick, submit
 
 
@@ -24,6 +25,7 @@ class InvalidRequest(DataError):
 class Display:
     token: str
     payload: str
+    entry_pool: list
     acknowledged: bool = False
 
 
@@ -51,6 +53,25 @@ def checked_filters(filters):
     return filters
 
 
+POSITION_NAMES = {
+    'QB': 'quarterback', 'RB': 'running back', 'WR': 'wide receiver',
+    'TE': 'tight end', 'DST': 'defense special teams', 'K': 'kicker',
+}
+
+
+def correction_request(entry):
+    if entry is None:
+        return False, None
+    if not isinstance(entry, dict) or entry.keys() != {'target_seq'}:
+        raise InvalidRequest('Invalid pick entry context.')
+    target = entry['target_seq']
+    return True, number_argument(target, 'target event sequence', 1) if target is not None else None
+
+
+def matching_pick(history, target):
+    return next((pick for pick in history if pick['seq'] == target), None)
+
+
 class DraftController:
     def __init__(self, workspace, draft_id, pack):
         self._workspace = Path(workspace).resolve()
@@ -65,17 +86,29 @@ class DraftController:
         if session_id != self.session_id:
             raise InvalidRequest('This draft session is no longer active.')
 
-    def board(self, session_id, filters, selected_uid=None):
+    def board(self, session_id, filters, selected_uid=None, entry=None):
         self._require_session(session_id)
         filters = checked_filters(filters)
         selected_uid = string_argument(selected_uid, 'player ID', optional=True)
+        from_search, target = correction_request(entry)
         with self._gate:
-            result = advise(self._workspace, self._draft_id, self._pack, **filters, selected=selected_uid, desktop=True)
+            result = advise(self._workspace, self._draft_id, self._pack, **filters, selected=selected_uid,
+                            desktop=True, entry=from_search)
+            entry_pool = result.pop('entry_pool')
+            correction = matching_pick(result['pick_history'], target) if target is not None else None
+            if target is not None and correction is None:
+                raise RejectedPick('stale')
+            result['correction_target'] = correction
             rows = result.pop('ranked_all')
             filtered = any(filters.values())
             visible_rows = rows[:RANKED_LIMIT] if filtered else rows
             visible_uids = {player['player_uid'] for player in visible_rows}
-            if selected_uid is not None and selected_uid not in visible_uids:
+            if from_search:
+                actionable = bool(correction or result['on_clock_remaining'] > 0)
+                selection_visible = actionable and any(player['player_uid'] == selected_uid for player in entry_pool)
+            else:
+                selection_visible = selected_uid in visible_uids
+            if selected_uid is not None and not selection_visible:
                 result['selection'] = None
                 result['selected_stats'] = None
             slots = [*visible_rows]
@@ -93,7 +126,7 @@ class DraftController:
             result['owner_is_on_clock'] = bool(on_clock and on_clock['team_id'] == owner['team_id'])
             payload = canonical_json(result)
             if self._display is None or self._display.payload != payload:
-                self._display = Display(uuid4().hex, payload)
+                self._display = Display(uuid4().hex, payload, entry_pool)
             return {'display_id': self._display.token, 'board': result}
 
     def _current_display(self, display_id):
@@ -110,14 +143,48 @@ class DraftController:
             display.acknowledged = True
             return result
 
-    def confirm(self, session_id, display_id, submission_id, expected_seq, pick, team, player):
+    def search(self, session_id, display_id, query, facets, target=None):
         self._require_session(session_id)
-        request = (
-            string_argument(display_id, 'display ID'), number_argument(expected_seq, 'event sequence', 0),
-            number_argument(pick, 'overall pick', 1), string_argument(team, 'team ID'),
-            string_argument(player, 'player ID'),
-        )
+        if not isinstance(query, str) or len(query) > 96 or any(ord(char) < 32 for char in query):
+            raise InvalidRequest('Invalid player search.')
+        if not isinstance(facets, dict) or facets.keys() != {'team', 'position'}:
+            raise InvalidRequest('Invalid search facets.')
+        team, position = facets['team'], facets['position']
+        normalized = checked_filters({'team': None if team == 'unknown' else team, 'position': position})
+        target = number_argument(target, 'target event sequence', 1) if target is not None else None
+        words = normalized_name(query).split()
+        with self._gate:
+            display = self._current_display(display_id)
+            data = json.loads(display.payload)
+            if target is not None and matching_pick(data['pick_history'], target) is None:
+                raise RejectedPick('stale')
+            if target is None and not data['on_clock_remaining']:
+                return {'matches': [], 'total': 0}
+            players = [player for player in display.entry_pool if matches_search(player, words, team, normalized['position'])]
+            players.sort(key=lambda player: (Decimal(player['adp']) if player['adp'] is not None else Decimal('Infinity'),
+                                             player['name'].casefold(), player['player_uid']))
+            return {'matches': players[:30], 'total': len(players)}
+
+    def confirm(self, session_id, display_id, submission_id, expected_seq, pick, team, player):
+        return self._mutate('pick_confirmed', session_id, display_id, submission_id, expected_seq, pick, team, player)
+
+    def undo(self, session_id, display_id, submission_id, expected_seq, pick, team, target):
+        return self._mutate('pick_undone', session_id, display_id, submission_id, expected_seq, pick, team, None, target)
+
+    def correct(self, session_id, display_id, submission_id, expected_seq, pick, team, player, target):
+        return self._mutate('pick_corrected', session_id, display_id, submission_id, expected_seq, pick, team, player, target)
+
+    def _mutate(self, kind, session_id, display_id, submission_id, expected_seq, pick, team, player, target=None):
+        self._require_session(session_id)
+        display_id = string_argument(display_id, 'display ID')
         submission_id = string_argument(submission_id, 'submission ID')
+        expected_seq = number_argument(expected_seq, 'event sequence', 0)
+        pick = number_argument(pick, 'overall pick', 1)
+        team = string_argument(team, 'team ID')
+        player = string_argument(player, 'player ID', optional=kind == 'pick_undone')
+        if kind != 'pick_confirmed':
+            target = number_argument(target, 'target event sequence', 1)
+        request = kind, display_id, expected_seq, pick, team, player, target
         with self._gate:
             prior = self._submissions.get(submission_id)
             if prior:
@@ -127,19 +194,49 @@ class DraftController:
                 return {**result, 'retried': True}
             display = self._current_display(display_id)
             data = json.loads(display.payload)
-            current, picked = data['on_clock'], data['selection']
-            if current is None or data['after_seq'] != expected_seq or (current['overall_pick'], current['team_id']) != (pick, team):
+            if data['after_seq'] != expected_seq:
                 raise RejectedPick('stale')
-            if picked is None or picked['status'] != 'selected' or picked['player']['player_uid'] != player:
-                raise InvalidRequest('Choose a player on the current board first.')
+            self._validate_action(data, kind, pick, team, player, target)
             if not display.acknowledged:
-                raise InvalidRequest('Wait for the selected board to appear before confirming.')
-            result = submit(self._workspace, self._draft_id, self._pack, 'pick_confirmed', submission_id,
-                            expected_seq, pick, team, player)
+                raise InvalidRequest('Wait for the selected board to appear before recording the action.')
+            result = submit(self._workspace, self._draft_id, self._pack, kind, submission_id, expected_seq,
+                            pick, team, player, target)
             self._submissions[submission_id] = (request, result)
             if len(self._submissions) > 32:
                 self._submissions.popitem(last=False)
             return result
+
+    def _validate_action(self, data, kind, pick, team, player, target):
+        correction = data['correction_target']
+        if kind == 'pick_undone':
+            anchor = data['pick_history'][-1] if data['pick_history'] else None
+            if anchor is None or anchor['seq'] != target:
+                raise RejectedPick('stale')
+        elif kind == 'pick_corrected':
+            anchor = correction
+            if anchor is None or anchor['seq'] != target:
+                raise RejectedPick('stale')
+        else:
+            if correction is not None:
+                raise InvalidRequest('Close the correction before recording a new pick.')
+            anchor = data['on_clock']
+        if anchor is None or (anchor['overall_pick'], anchor['team_id']) != (pick, team):
+            raise RejectedPick('stale')
+        picked = data['selection']
+        if kind != 'pick_undone' and (picked is None or picked['status'] != 'selected' or picked['player']['player_uid'] != player):
+            raise InvalidRequest('Choose a player on the current board first.')
+
+
+def matches_search(player, words, team, position):
+    club = player['nfl_team']
+    if team == 'unknown' and club is not None or team not in (None, 'unknown', club):
+        return False
+    player_position = player['position']
+    if position is not None and position != player_position:
+        return False
+    team_text = f'{club} {TEAMS[club]}' if club else 'team unknown'
+    description = normalized_name(f'{player["name"]} {player_position} {POSITION_NAMES[player_position]} {team_text}')
+    return all(word in description for word in words)
 
 
 class DraftBridge:
@@ -149,7 +246,7 @@ class DraftBridge:
         self._controller = controller
 
     def methods(self):
-        return self.board, self.acknowledge, self.confirm
+        return self.board, self.acknowledge, self.confirm, self.search, self.undo, self.correct
 
     def _run(self, action, *args):
         try:
@@ -166,11 +263,20 @@ class DraftBridge:
         except (DataError, OSError, sqlite3.Error):
             return {'ok': False, 'code': 'draft_error', 'message': 'Draft data could not be loaded. Check the workspace and pinned pack.'}
 
-    def board(self, session_id=None, filters=None, selected_uid=None):
-        return self._run(self._controller.board, session_id, filters, selected_uid)
+    def board(self, session_id=None, filters=None, selected_uid=None, entry=None):
+        return self._run(self._controller.board, session_id, filters, selected_uid, entry)
 
     def acknowledge(self, session_id=None, display_id=None):
         return self._run(self._controller.acknowledge, session_id, display_id)
 
     def confirm(self, session_id=None, display_id=None, submission_id=None, expected_seq=None, pick=None, team=None, player=None):
         return self._run(self._controller.confirm, session_id, display_id, submission_id, expected_seq, pick, team, player)
+
+    def search(self, session_id=None, display_id=None, query=None, facets=None, target=None):
+        return self._run(self._controller.search, session_id, display_id, query, facets, target)
+
+    def undo(self, session_id=None, display_id=None, submission_id=None, expected_seq=None, pick=None, team=None, target=None):
+        return self._run(self._controller.undo, session_id, display_id, submission_id, expected_seq, pick, team, target)
+
+    def correct(self, session_id=None, display_id=None, submission_id=None, expected_seq=None, pick=None, team=None, player=None, target=None):
+        return self._run(self._controller.correct, session_id, display_id, submission_id, expected_seq, pick, team, player, target)
