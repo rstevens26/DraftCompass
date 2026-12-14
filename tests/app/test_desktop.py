@@ -142,6 +142,7 @@ def test_browser_keyboard_confirms_through_real_controller(assets, saved):
         page.evaluate('''() => {
             const transport = new EventTarget();
             transport.postMessage = async (packet) => transport.dispatchEvent(new MessageEvent('message', {data: await dispatchLocal(packet)}));
+            window.chrome ??= {};
             window.chrome.webview = transport;
         }''')
         page.set_content(html)
