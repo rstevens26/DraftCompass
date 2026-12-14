@@ -61,3 +61,7 @@ def render_board(template, data):
         raise DataError('Invalid board assets. Re-extract the complete DraftCompass ZIP.')
     payload = json.dumps(data, ensure_ascii=False, separators=(',', ':'), allow_nan=False).translate(ESCAPE_SCRIPT)
     return template.replace(PLACEHOLDER, PLACEHOLDER.replace('DRAFTCOMPASS_PAYLOAD', payload), 1)
+
+
+def render_desktop(template, session_id, view):
+    return render_board(template, {'session': session_id, 'view': view})

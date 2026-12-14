@@ -4,6 +4,7 @@ from collections import OrderedDict
 from decimal import Decimal
 from threading import Lock
 
+from draftcompass.data.export import mockup_stats
 from draftcompass.data.inputs import DataError
 from draftcompass.data.pack import published_availability
 from draftcompass.data.registry import POSITIONS, position_code, team_code
@@ -133,7 +134,7 @@ def compare_selected(choice, ranked):
     }
 
 
-def advise(path, draft_id, pack_path=None, *, team=None, position=None, selected=None):
+def advise(path, draft_id, pack_path=None, *, team=None, position=None, selected=None, desktop=False):
     normalized_team = team_code(team) if team is not None else None
     normalized_position = position_code(position) if position is not None else None
     if normalized_position is not None and normalized_position not in POSITIONS:
@@ -151,6 +152,9 @@ def advise(path, draft_id, pack_path=None, *, team=None, position=None, selected
         snapshot, adp = adp_data(pack)
         teams = known_teams(pack)
         scoring = scoring_index(draft, config, pack)
+        selected_stats = mockup_stats(pack, selected, engine.players[selected][1], SCORING_SEASON) if (
+            desktop and selected in engine.players
+        ) else None
 
     owners = {row['team_id']: row['name'] for row in config['teams']}
     owner = next(row['team_id'] for row in config['teams'] if row['is_me'])
@@ -158,7 +162,7 @@ def advise(path, draft_id, pack_path=None, *, team=None, position=None, selected
     remaining = config['active_roster_size'] - len(roster)
     current = board['next_pick']
     next_pick = next_owned_turn(config, current, owner)
-    available = set(board['available']) if current and remaining > 0 else set()
+    available = set(board['available']) if current and (remaining > 0 or desktop) else set()
 
     def matching(uid):
         return uid in available and (normalized_position is None or normalized_position == engine.players[uid][1]) and (
@@ -176,7 +180,7 @@ def advise(path, draft_id, pack_path=None, *, team=None, position=None, selected
             status = 'outside_filters' if selected in available else 'unavailable'
             selection = {'status': status, 'player_uid': selected}
 
-    shown = ranked[:RANKED_LIMIT]
+    shown = ranked[:RANKED_LIMIT] if remaining > 0 else []
     on_clock = {**current, 'team_name': owners[current['team_id']],
                 'round': config['order'][current['overall_pick'] - 1]['round']} if current else None
     if current is None:
@@ -187,7 +191,7 @@ def advise(path, draft_id, pack_path=None, *, team=None, position=None, selected
         status = 'empty_filter'
     else:
         status = 'ready'
-    return {
+    result = {
         'board_version': BOARD_VERSION, 'label_rule_version': LABEL_RULE_VERSION,
         'draft_id': draft_id, 'pack_id': draft['pack_id'], 'pack_digest': draft['pack_digest'],
         'version_id': draft['version_id'], 'after_seq': board['last_seq'],
@@ -203,4 +207,25 @@ def advise(path, draft_id, pack_path=None, *, team=None, position=None, selected
         'filters': {'team': normalized_team, 'position': normalized_position},
         'ranked_count': len(shown), 'further_ranked_count': len(ranked) - len(shown), 'ranked': shown,
         'unranked_count': len(unranked), 'unranked': unranked, 'selection': selection,
+    }
+    if desktop:
+        result.update(desktop_context(config, board, owners, engine.players, ranked, selected_stats))
+    return result
+
+
+def desktop_context(config, board, owners, players, ranked, selected_stats):
+    picks = board['picks']
+    current = board['next_pick']
+    deck = config['order'][len(picks) + 1:len(picks) + 2]
+    if deck:
+        slot = deck[0]
+        on_deck = {'overall_pick': slot['overall_pick'], 'team_name': owners[slot['current_team_id']]}
+    else:
+        on_deck = None
+    return {
+        'ranked_all': ranked, 'eligible_positions': config['draft_positions'], 'on_deck': on_deck,
+        'last_pick': {**picks[-1], 'name': players[picks[-1]['player_uid']][0]} if picks else None, 'pick_count': len(picks), 'selected_stats': selected_stats,
+        'on_clock_remaining': config['active_roster_size'] - len(board['rosters'][current['team_id']]) if current else 0,
+        'league_name': config['league_name'], 'league_season': config['season'], 'team_count': config['team_count'],
+        'starter_total': config['starter_total'], 'ir_slots': config['ir_slots'],
     }

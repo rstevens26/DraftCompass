@@ -1,10 +1,7 @@
 """Regressions specific to bundling a read-only board."""
 
 import json
-from pathlib import Path
 import re
-import subprocess
-import sys
 
 import pytest
 
@@ -12,16 +9,6 @@ from draftcompass.app.__main__ import main
 from draftcompass.app.board import load_board, render_board
 from draftcompass.data.inputs import DataError
 from draftcompass.draft.replay import submit
-
-ROOT = Path(__file__).parents[2]
-
-
-@pytest.fixture(scope='module')
-def assets(tmp_path_factory):
-    path = tmp_path_factory.mktemp('spike') / 'assets'
-    subprocess.run([sys.executable, str(ROOT / 'tools/build_spike_assets.py'), str(path)], check=True)
-    return path
-
 
 def test_headless_bundle_without_window(assets, tmp_path):
     evidence = tmp_path / 'evidence.json'

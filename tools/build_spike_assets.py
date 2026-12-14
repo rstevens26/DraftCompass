@@ -68,6 +68,22 @@ def build_shell(design):
     return markup + PAYLOAD + '\n<script>\n' + startup + '\n' + script
 
 
+def build_desktop_shell(pilot):
+    markup = pilot.split(PAYLOAD, 1)[0]
+    markup = markup.replace('Why consider</th>', 'Availability at your next pick</th>')
+    markup = markup.replace('Read-only preview</small>', 'Choose a player to review the pick.</small>')
+    markup = markup.replace('DraftCompass · Read-only Windows preview', 'DraftCompass')
+    markup = markup.replace('</main>', '''  <dialog id="pick-dialog" aria-labelledby="pick-dialog-title">
+    <h2 id="pick-dialog-title">Record pick</h2>
+    <p id="pick-dialog-detail"></p>
+    <button type="button" class="control" id="cancel-record" autofocus>Cancel</button>
+    <button type="button" class="control primary" id="record-pick">Record pick</button>
+  </dialog>
+</main>''')
+    behavior = Path(__file__).with_name('desktop_board.js').read_text(encoding='utf-8')
+    return markup + PAYLOAD + '\n<script>\n' + behavior + '\n</script>\n</body>\n</html>\n'
+
+
 def synthetic_pack(path):
     sample = [
         ('Sample Runner A', 'RB', 'DET', '1.1'), ('Sample Runner B', 'RB', 'ATL', '2.0'),
@@ -113,6 +129,7 @@ def build_assets(output):
     if shell.count(PAYLOAD) != 1 or '<a ' in shell or 'recordedRank' in shell or 'Phins Up' in shell:
         raise ValueError('The mockup changed. Recheck the packaged shell before shipping it.')
     (output / 'board.html').write_text(shell, encoding='utf-8')
+    (output / 'desktop.html').write_text(build_desktop_shell(shell), encoding='utf-8')
     pack, workspace = output / 'demo-pack.sqlite', output / 'demo-workspace.sqlite'
     synthetic_pack(pack)
     order = [f'{i:02}' for i in range(1, 13)]
