@@ -5,16 +5,23 @@ on:
     paths:
       - .github/workflows/windows-spike.yml
       - design/pick-01.html
+      - docs/app/spike.md
       - pyproject.toml
       - src/draftcompass/**
       - tools/**
   workflow_dispatch:
+    inputs:
+      sign_pilot:
+        description: Request a signed fictional-data pilot from main
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   package:
+    if: ${{ !inputs.sign_pilot || (github.ref == 'refs/heads/main' && github.repository == 'rstevens26/DraftCompass') }}
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -32,7 +39,7 @@ jobs:
           python -m PyInstaller --noconfirm --onedir --windowed --name DraftCompass `
             --collect-data draftcompass --collect-all webview --collect-all pythonnet --collect-all clr_loader `
             --add-data 'build/spike-assets:spike-assets' src/draftcompass/app/__main__.py
-      - name: Collect dependency notices and create ZIP
+      - name: Collect dependency notices
         shell: pwsh
         run: |
           $sdkVersion = '1.0.3856.49'
@@ -40,37 +47,115 @@ jobs:
           Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$sdkVersion/microsoft.web.webview2.$sdkVersion.nupkg" -OutFile $sdk
           python tools/spike_notices.py dist/DraftCompass/Notices $sdk
           Copy-Item docs/app/spike.md dist/DraftCompass/README.md
-          New-Item -ItemType Directory -Force pilot | Out-Null
-          $zip = 'pilot/DraftCompass-Windows-x64.zip'
-          Compress-Archive -Path dist/DraftCompass -DestinationPath $zip
-          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
-          "$hash  DraftCompass-Windows-x64.zip" | Set-Content pilot/SHA256.txt
-          $length = (Get-Item $zip).Length
-          "ZIP size: $length bytes" | Set-Content pilot/SIZE.txt
-          Copy-Item dist/DraftCompass/Notices/DEPENDENCIES.txt pilot/DEPENDENCIES.txt
-      - name: Check the unzipped executable without a window or outbound network
+      - name: Inventory the binaries for signing
+        if: ${{ github.event_name == 'pull_request' || inputs.sign_pilot }}
         shell: pwsh
         run: |
-          Expand-Archive -Path pilot/DraftCompass-Windows-x64.zip -DestinationPath build/unzipped
-          $exe = (Get-Item build/unzipped/DraftCompass/DraftCompass.exe).FullName
-          $evidence = (Join-Path $PWD 'pilot/SELF-TEST.json')
-          $rule = 'DraftCompass spike self-test outbound block'
-          New-NetFirewallRule -DisplayName $rule -Direction Outbound -Program $exe -Action Block | Out-Null
-          try {
-            $process = Start-Process -FilePath $exe -ArgumentList @('--self-test', '--evidence', ('"' + $evidence + '"')) -PassThru
-            if (-not $process.WaitForExit(60000)) {
-              Stop-Process -Id $process.Id -Force
-              throw 'Headless self-test exceeded 60 seconds'
-            }
-            if ($process.ExitCode -ne 0) { throw "Headless self-test exited $($process.ExitCode)" }
-            Get-Content $evidence
-          } finally {
-            Remove-NetFirewallRule -DisplayName $rule
-          }
-          Get-Content pilot/SIZE.txt,pilot/SHA256.txt,pilot/DEPENDENCIES.txt,pilot/SELF-TEST.json >> $env:GITHUB_STEP_SUMMARY
-      - uses: actions/upload-artifact@v4
+          ./tools/windows_pilot_signatures.ps1 -Stage Inventory -Package dist/DraftCompass `
+            -Inventory dist/signing-inventory.json -SourceCommit $env:GITHUB_SHA
+      - name: Check signing inputs without Azure
+        if: ${{ github.event_name == 'pull_request' }}
+        shell: pwsh
+        run: |
+          ./tools/windows_pilot_signatures.ps1 -Stage Catalog -Package dist/DraftCompass `
+            -Inventory dist/signing-inventory.json -SourceCommit $env:GITHUB_SHA
+          Remove-Item -LiteralPath dist/DraftCompass/signing-files.txt
+      - name: Create unsigned ZIP
+        if: ${{ !inputs.sign_pilot }}
+        shell: pwsh
+        run: ./tools/windows_pilot_package.ps1 -Stage Zip
+      - name: Check the unzipped executable without a window or outbound network
+        if: ${{ !inputs.sign_pilot }}
+        shell: pwsh
+        run: ./tools/windows_pilot_package.ps1 -Stage SelfTest
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !inputs.sign_pilot }}
         with:
-          name: DraftCompass-Windows-x64-pilot
+          name: DraftCompass-Windows-x64-unsigned-pilot
           path: pilot/
           if-no-files-found: error
           retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ inputs.sign_pilot }}
+        with:
+          name: DraftCompass-unsigned-signing-input
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.sign_pilot && github.ref == 'refs/heads/main' && github.repository == 'rstevens26/DraftCompass' }}
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 15
+    environment: windows-signing
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: DraftCompass-unsigned-signing-input
+          path: dist
+      - name: Validate build input and list unsigned files
+        shell: pwsh
+        env:
+          SIGNING_PUBLISHER_SUBJECT: ${{ vars.SIGNING_PUBLISHER_SUBJECT }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SIGNING_PUBLISHER_SUBJECT)) {
+            throw 'Set SIGNING_PUBLISHER_SUBJECT in the windows-signing environment.'
+          }
+          ./tools/windows_pilot_signatures.ps1 -Stage Catalog -Package dist/DraftCompass `
+            -Inventory dist/signing-inventory.json -SourceCommit $env:GITHUB_SHA
+          $signingConfig = Join-Path $env:RUNNER_TEMP 'draftcompass-signing-azure'
+          "AZURE_CONFIG_DIR=$signingConfig" >> $env:GITHUB_ENV
+      - name: Authenticate to Azure with GitHub OIDC
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.SIGNING_AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.SIGNING_AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.SIGNING_AZURE_SUBSCRIPTION_ID }}
+      - name: Sign unsigned pilot binaries
+        uses: Azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.SIGNING_CERTIFICATE_PROFILE }}
+          files-catalog: ${{ github.workspace }}/dist/DraftCompass/signing-files.txt
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          exclude-environment-credential: true
+          exclude-azure-cli-credential: false
+          exclude-azure-powershell-credential: true
+      - name: Clear the Azure CLI session
+        if: ${{ always() && env.AZURE_CONFIG_DIR != '' }}
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          try {
+            az logout
+            az account clear
+          } finally {
+            if (Test-Path -LiteralPath $env:AZURE_CONFIG_DIR) {
+              Remove-Item -LiteralPath $env:AZURE_CONFIG_DIR -Recurse -Force
+            }
+          }
+      - name: Package, verify and self-test the signed pilot
+        shell: pwsh
+        env:
+          SIGNING_PUBLISHER_SUBJECT: ${{ vars.SIGNING_PUBLISHER_SUBJECT }}
+        run: |
+          Remove-Item -LiteralPath dist/DraftCompass/signing-files.txt
+          ./tools/windows_pilot_package.ps1 -Stage Zip
+          ./tools/windows_pilot_package.ps1 -Stage SelfTest -Inventory dist/signing-inventory.json `
+            -ExpectedPublisher $env:SIGNING_PUBLISHER_SUBJECT
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: DraftCompass-Windows-x64-signed-pilot
+          path: pilot/
+          if-no-files-found: error
+          retention-days: 7

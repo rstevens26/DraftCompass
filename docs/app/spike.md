@@ -4,8 +4,8 @@ Phase U exercises the pick-1 layout in a Windows 11 x64 desktop window. The boar
 
 ## Run from the ZIP
 
-1. Download `DraftCompass-Windows-x64-pilot` from the Windows spike package workflow run. The artifact contains the application ZIP, SHA-256, size, dependency list and headless results.
-2. Extract `DraftCompass-Windows-x64.zip` and keep the entire `DraftCompass` folder together. The executable is unsigned.
+1. Download `DraftCompass-Windows-x64-signed-pilot` from the approved Windows spike package run for a Windows 11 PC with Smart App Control on. PR and default manual builds produce `DraftCompass-Windows-x64-unsigned-pilot`. The artifact contains the application ZIP, SHA-256, size, dependency list and headless results. The signed artifact also includes `SIGNATURES.json` with the source commit, publishers and signature counts.
+2. Compare the SHA-256 of `DraftCompass-Windows-x64.zip` with the value in `SHA256.txt`, then extract the ZIP and keep the entire `DraftCompass` folder together.
 3. Disconnect networking and double-click `DraftCompass.exe` inside that folder. This opens the fictional sample draft, equivalent to `--smoke`.
 4. To use your own saved draft, open PowerShell in that same folder and run the command below with your local files and draft ID.
 
@@ -27,6 +27,26 @@ python -m draftcompass.app --workspace 'C:\DraftCompass-local\workspace.sqlite' 
 ```
 
 The asset builder takes a new directory. For headless verification on either Linux or Windows, run `python -m draftcompass.app --self-test`. The frozen executable writes its result to JSON with `--self-test --evidence PATH`. The reported preparation time covers loading and rendering the board to HTML. Visible startup time is a separate measurement.
+
+## Request a signed pilot
+
+After Azure identity validation, configure a Public Trust certificate profile in Microsoft Artifact Signing. Set up an Entra application with a federated credential for issuer `https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange`, and subject `repo:rstevens26/DraftCompass:environment:windows-signing`. Grant the application the Artifact Signing Certificate Profile Signer role for the pilot profile where supported.
+
+Create the `windows-signing` GitHub environment with deployment restricted to `main` and Rob as its required reviewer. Set these environment variables:
+
+| Variable | Value |
+| --- | --- |
+| `SIGNING_AZURE_CLIENT_ID` | Entra application client ID |
+| `SIGNING_AZURE_TENANT_ID` | Entra tenant ID |
+| `SIGNING_AZURE_SUBSCRIPTION_ID` | Azure subscription ID |
+| `SIGNING_ENDPOINT` | Region-specific Artifact Signing account endpoint |
+| `SIGNING_ACCOUNT` | Artifact Signing account name |
+| `SIGNING_CERTIFICATE_PROFILE` | Public Trust certificate profile name |
+| `SIGNING_PUBLISHER_SUBJECT` | Exact Authenticode signer certificate subject for the profile, as reported by PowerShell's `SignerCertificate.Subject` |
+
+Dispatch **Windows spike package** on `main` with **Request a signed fictional-data pilot from main** enabled. The packaging job reports the expected signature count. Rob identifies the intended run in Issue [#64](https://github.com/rstevens26/DraftCompass/issues/64) or on his decision card and personally approves the GitHub environment deployment. Codex does not approve or rerun a signing deployment. GitHub Actions readers can download the signed artifact and see the validated publisher name. The artifact expires after seven days.
+
+After signing, the job clears Azure CLI credentials, verifies every EXE, DLL and PYD after ZIP extraction, and runs the outbound-blocked headless self-test before upload. The self-test process receives no GitHub OIDC request token or URL. CI completion and the Smart App Control launch on a Windows 11 PC are recorded separately in Issue [#48](https://github.com/rstevens26/DraftCompass/issues/48).
 
 ## Windows pilot results
 
