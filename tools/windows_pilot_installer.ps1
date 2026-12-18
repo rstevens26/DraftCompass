@@ -44,9 +44,13 @@ function Get-SetupPath($Output, $PilotVersion) {
 
 function Build-PilotSetup($Source, $Output, $PilotVersion, $CompilerOptions) {
     New-Item -ItemType Directory -Force $Output | Out-Null
-    & $compiler '/Qp' "/O$Output" "/DPayloadPath=$Source" "/DPilotVersion=$PilotVersion" `
-        @CompilerOptions "$PSScriptRoot/windows_pilot.iss" | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw "Inno Setup could not compile version $PilotVersion." }
+    $compilerOutput = & $compiler '--quiet-progress' "--output-dir=$Output" "-dPayloadPath=$Source" `
+        "-dPilotVersion=$PilotVersion" @CompilerOptions "$PSScriptRoot/windows_pilot.iss" 2>&1
+    $compilerOutput | Out-Host
+    if ($LASTEXITCODE -ne 0) {
+        $errorSummary = ($compilerOutput | Select-Object -Last 8) -join ' '
+        throw "Inno Setup could not compile version $PilotVersion. $errorSummary"
+    }
     (Get-Item -LiteralPath (Get-SetupPath $Output $PilotVersion)).FullName
 }
 
@@ -152,9 +156,9 @@ if ($Stage -eq 'BuildSigned') {
     $env:DRAFTCOMPASS_SIGNING_METADATA = $metadata
     $env:DRAFTCOMPASS_INSTALLER_SIGNATURES = $runLog
     $backend = (Get-Command pwsh.exe).Source
-    $callback = '/sartifactSigning=$q{0}$q -NoProfile -NonInteractive -File $q{1}$q $f' -f `
+    $callback = '-sartifactSigning=$q{0}$q -NoProfile -NonInteractive -File $q{1}$q $f' -f `
         $backend, "$PSScriptRoot/sign_windows_installer_file.ps1"
-    Build-PilotSetup $payload $installerOutput $Version @('/DSignPilot', $callback) | Out-Host
+    Build-PilotSetup $payload $installerOutput $Version @('-dSignPilot', $callback) | Out-Host
     return
 }
 
@@ -174,7 +178,7 @@ if ($Stage -eq 'CheckUnsignedUpgrade') {
     Copy-Item -LiteralPath $payload -Destination $fixture -Recurse
     $fixtureFile = Join-Path $fixture 'upgrade-fixture.txt'
     Set-Content -LiteralPath $fixtureFile 'first'
-    $first = Build-PilotSetup $fixture (Join-Path $build 'first') $Version @('/ns')
+    $first = Build-PilotSetup $fixture (Join-Path $build 'first') $Version @('--no-signing')
     Invoke-PilotProcess $first $setupArguments
     Assert-InstalledPayload $fixture $Version
     Assert-UserFiles $userFiles $original
@@ -182,7 +186,7 @@ if ($Stage -eq 'CheckUnsignedUpgrade') {
     $next = [version] $Version
     $upgradeVersion = "$($next.Major).$($next.Minor).$($next.Build + 1)"
     Set-Content -LiteralPath $fixtureFile 'second'
-    $second = Build-PilotSetup $fixture (Join-Path $build 'second') $upgradeVersion @('/ns')
+    $second = Build-PilotSetup $fixture (Join-Path $build 'second') $upgradeVersion @('--no-signing')
     Invoke-PilotProcess $second $setupArguments
     Assert-InstalledPayload $fixture $upgradeVersion
     Assert-UserFiles $userFiles $original

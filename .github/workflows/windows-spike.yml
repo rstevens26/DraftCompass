@@ -83,8 +83,14 @@ jobs:
         if: ${{ github.event_name == 'pull_request' }}
         shell: pwsh
         run: |
-          ./tools/windows_pilot_installer.ps1 -Stage Prepare
-          ./tools/windows_pilot_installer.ps1 -Stage CheckUnsignedUpgrade -Version $env:PILOT_VERSION
+          try {
+            ./tools/windows_pilot_installer.ps1 -Stage Prepare
+            ./tools/windows_pilot_installer.ps1 -Stage CheckUnsignedUpgrade -Version $env:PILOT_VERSION
+          } catch {
+            $message = $_.Exception.Message -replace '%', '%25' -replace "`r", '%0D' -replace "`n", '%0A'
+            Write-Host "::error title=Installer fixture failed::$message"
+            throw
+          }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !inputs.sign_pilot }}
         with:
