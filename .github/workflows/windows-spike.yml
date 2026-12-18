@@ -24,6 +24,8 @@ jobs:
     if: ${{ !inputs.sign_pilot || (github.ref == 'refs/heads/main' && github.repository == 'rstevens26/DraftCompass') }}
     runs-on: windows-latest
     timeout-minutes: 15
+    outputs:
+      version: ${{ steps.pilot-version.outputs.value }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,11 +34,20 @@ jobs:
           architecture: x64
       - name: Install build dependencies
         run: python -m pip install '.[windows-spike,windows-spike-build]'
+      - name: Read the installed pilot version
+        id: pilot-version
+        shell: pwsh
+        run: |
+          $version = python -c "from importlib.metadata import version; print(version('draftcompass'))"
+          if ($LASTEXITCODE -ne 0 -or !$version) { throw 'Could not read the packaged DraftCompass version.' }
+          "PILOT_VERSION=$version" >> $env:GITHUB_ENV
+          "value=$version" >> $env:GITHUB_OUTPUT
       - name: Build shell and unsigned executable
         shell: pwsh
         run: |
           python tools/build_spike_assets.py build/spike-assets
           python -m PyInstaller --noconfirm --onedir --windowed --name DraftCompass `
+            --copy-metadata draftcompass `
             --collect-data draftcompass --collect-all webview --collect-all pythonnet --collect-all clr_loader `
             --add-data 'build/spike-assets:spike-assets' src/draftcompass/app/__main__.py
       - name: Collect dependency notices
@@ -63,15 +74,15 @@ jobs:
       - name: Create unsigned ZIP
         if: ${{ !inputs.sign_pilot }}
         shell: pwsh
-        run: ./tools/windows_pilot_package.ps1 -Stage Zip
+        run: ./tools/windows_pilot_package.ps1 -Stage Zip -Version $env:PILOT_VERSION
       - name: Check the unzipped executable without a window or outbound network
         if: ${{ !inputs.sign_pilot }}
         shell: pwsh
-        run: ./tools/windows_pilot_package.ps1 -Stage SelfTest
+        run: ./tools/windows_pilot_package.ps1 -Stage SelfTest -Version $env:PILOT_VERSION
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !inputs.sign_pilot }}
         with:
-          name: DraftCompass-Windows-x64-unsigned-pilot
+          name: DraftCompass-${{ steps.pilot-version.outputs.value }}-Windows-x64-unsigned-pilot
           path: pilot/
           if-no-files-found: error
           retention-days: 30
@@ -89,6 +100,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     environment: windows-signing
+    env:
+      PILOT_VERSION: ${{ needs.package.outputs.version }}
     permissions:
       contents: read
       id-token: write
@@ -150,12 +163,12 @@ jobs:
           SIGNING_PUBLISHER_SUBJECT: ${{ vars.SIGNING_PUBLISHER_SUBJECT }}
         run: |
           Remove-Item -LiteralPath dist/DraftCompass/signing-files.txt
-          ./tools/windows_pilot_package.ps1 -Stage Zip
-          ./tools/windows_pilot_package.ps1 -Stage SelfTest -Inventory dist/signing-inventory.json `
+          ./tools/windows_pilot_package.ps1 -Stage Zip -Version $env:PILOT_VERSION
+          ./tools/windows_pilot_package.ps1 -Stage SelfTest -Version $env:PILOT_VERSION -Inventory dist/signing-inventory.json `
             -ExpectedPublisher $env:SIGNING_PUBLISHER_SUBJECT
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: DraftCompass-Windows-x64-signed-pilot
+          name: DraftCompass-${{ needs.package.outputs.version }}-Windows-x64-signed-pilot
           path: pilot/
           if-no-files-found: error
           retention-days: 7

@@ -1,5 +1,6 @@
 """Regressions specific to bundling a read-only board."""
 
+from importlib.metadata import version
 import json
 import re
 
@@ -14,6 +15,7 @@ def test_headless_bundle_without_window(assets, tmp_path):
     evidence = tmp_path / 'evidence.json'
     assert main(['--self-test', '--asset-dir', str(assets), '--evidence', str(evidence)]) == 0
     result = json.loads(evidence.read_text(encoding='utf-8'))
+    assert result['version'] == version('draftcompass')
     assert result['status'] == 'passed'
     assert result['visible_window'] is False
     assert result['pick'] == 1

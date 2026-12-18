@@ -4,8 +4,8 @@ Phase U exercises the pick-1 layout in a Windows 11 x64 desktop window. The boar
 
 ## Run from the ZIP
 
-1. Download `DraftCompass-Windows-x64-signed-pilot` from the approved Windows spike package run for a Windows 11 PC with Smart App Control on. PR and default manual builds produce `DraftCompass-Windows-x64-unsigned-pilot`. The artifact contains the application ZIP, SHA-256, size, dependency list and headless results. The signed artifact also includes `SIGNATURES.json` with the source commit, publishers and signature counts.
-2. Compare the SHA-256 of `DraftCompass-Windows-x64.zip` with the value in `SHA256.txt`, then extract the ZIP and keep the entire `DraftCompass` folder together.
+1. For a Windows 11 PC with Smart App Control on, download `DraftCompass-<version>-Windows-x64-signed-pilot` from the approved Windows spike package run. PR and default manual builds produce `DraftCompass-<version>-Windows-x64-unsigned-pilot`. The artifact contains the application ZIP, SHA-256, size, dependency list and `SELF-TEST.json` with the packaged version and headless results. The signed artifact also includes `SIGNATURES.json` with the same version, the source commit, publishers and signature counts.
+2. Compare the SHA-256 of `DraftCompass-<version>-Windows-x64.zip` with the value in `SHA256.txt`, then extract the ZIP and keep the entire `DraftCompass` folder together.
 3. Disconnect networking and double-click `DraftCompass.exe` inside that folder. This opens the fictional sample draft, equivalent to `--smoke`.
 4. To use your own saved draft, open PowerShell in that same folder and run the command below with your local files and draft ID.
 
@@ -14,6 +14,10 @@ Phase U exercises the pick-1 layout in a Windows 11 x64 desktop window. The boar
 ```
 
 If Windows reports a WebView2 error, repair Microsoft Edge WebView2 Runtime and retry. A missing or mismatched pack requires the exact pack used when the saved draft was created. The ZIP contains the fictional sample files and dependency notices in `Notices`.
+
+## Pilot versions
+
+The version comes from `pyproject.toml` and appears in the window title, artifact and ZIP names, and reports. The first signed pilot was 0.1.0 and used the original, unversioned artifact name. When Rob tests a later pilot, tag its source commit `v<version>`. Increment the minor version for the next pilot and the patch version for a fix-only rebuild. Version 1.0.0 is the draft-day release in the project roadmap. [First signed pilot](https://github.com/rstevens26/DraftCompass/actions/runs/50206732242) · [Versioning decision](https://github.com/rstevens26/DraftCompass/issues/68)
 
 ## Check from source
 
