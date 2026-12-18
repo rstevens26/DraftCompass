@@ -199,8 +199,14 @@ jobs:
         env:
           SIGNING_PUBLISHER_SUBJECT: ${{ vars.SIGNING_PUBLISHER_SUBJECT }}
         run: |
-          ./tools/windows_pilot_installer.ps1 -Stage CheckSigned -Version $env:PILOT_VERSION `
-            -ExpectedPublisher $env:SIGNING_PUBLISHER_SUBJECT
+          try {
+            ./tools/windows_pilot_installer.ps1 -Stage CheckSigned -Version $env:PILOT_VERSION `
+              -ExpectedPublisher $env:SIGNING_PUBLISHER_SUBJECT
+          } catch {
+            $message = $_.Exception.Message -replace '%', '%25' -replace "`r", '%0D' -replace "`n", '%0A'
+            Write-Host "::error title=Signed installer verification failed::$message"
+            throw
+          }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: DraftCompass-${{ needs.package.outputs.version }}-Windows-x64-signed-installer

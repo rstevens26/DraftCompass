@@ -240,7 +240,7 @@ Assert-SignedInstallerFile $uninstaller.FullName $signTool
 $signatureReport = Get-Content -LiteralPath pilot/SIGNATURES.json -Raw | ConvertFrom-Json
 foreach ($entry in $signatureReport.binaries) {
     $installedFile = Join-Path $installFolder $entry.path
-    if ((Get-FileHash -LiteralPath $installedFile -Algorithm SHA256).Hash.ToLowerInvariant() -cne $entry.sha256 -or
+    if ((Get-FileHash -LiteralPath $installedFile -Algorithm SHA256).Hash -ne $entry.sha256 -or
         (Get-AuthenticodeSignature -LiteralPath $installedFile).Status -ne 'Valid') {
         throw "The installed signed binary differs from the signing report: $($entry.path)."
     }
