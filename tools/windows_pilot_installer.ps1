@@ -111,11 +111,36 @@ function Assert-InstalledPayload($Source, $InstalledVersion) {
     if ($registration.DisplayVersion -cne $InstalledVersion -or !(Test-Path -LiteralPath $shortcut)) {
         throw 'The installed version or Start menu shortcut does not match the pilot.'
     }
+    foreach ($file in Get-ChildItem -LiteralPath $installFolder -Recurse -File -Force) {
+        if (Get-Item -LiteralPath $file.FullName -Stream Zone.Identifier -ErrorAction SilentlyContinue) {
+            throw "An installed file has a download marker: $($file.FullName)."
+        }
+    }
 }
 
-function Assert-Uninstalled {
+function Get-InstallPaths {
     foreach ($path in $installFolder, $uninstallKey, $shortcut) {
-        if (Test-Path -LiteralPath $path) { throw "Installer-owned path survived uninstall: $path." }
+        if (Test-Path -LiteralPath $path) { $path }
+    }
+}
+
+function Wait-PilotUninstall($Uninstaller) {
+    Invoke-PilotProcess $Uninstaller $silent
+    # Inno may hand off to a temporary process when it uninstalls its own EXE.
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    while ($timer.Elapsed.TotalSeconds -lt 45) {
+        $remaining = @(Get-InstallPaths)
+        if (!$remaining.Count) { return }
+        Start-Sleep -Milliseconds 400
+    }
+    $remaining = @(Get-InstallPaths)
+    if ($remaining.Count) { throw "Installer-owned paths survived uninstall: $($remaining -join ', ')." }
+}
+
+function Add-TestDownloadMarker($Setup) {
+    Set-Content -LiteralPath $Setup -Stream Zone.Identifier -Encoding ascii -Value @('[ZoneTransfer]', 'ZoneId=3')
+    if ((Get-Content -LiteralPath $Setup -Stream Zone.Identifier) -notcontains 'ZoneId=3') {
+        throw 'Setup did not retain the test download marker.'
     }
 }
 
@@ -163,7 +188,8 @@ if ($Stage -eq 'BuildSigned') {
 }
 
 # These checks run on disposable CI runners. Refuse to modify an existing install.
-Assert-Uninstalled
+$existing = @(Get-InstallPaths)
+if ($existing.Count) { throw "Refusing to replace an existing install at $($existing -join ', ')." }
 $userFiles = Join-Path $build 'user-files'
 New-Item -ItemType Directory $userFiles | Out-Null
 Copy-Item -LiteralPath @(
@@ -179,6 +205,7 @@ if ($Stage -eq 'CheckUnsignedUpgrade') {
     $fixtureFile = Join-Path $fixture 'upgrade-fixture.txt'
     Set-Content -LiteralPath $fixtureFile 'first'
     $first = Build-PilotSetup $fixture (Join-Path $build 'first') $Version @('--no-signing')
+    Add-TestDownloadMarker $first
     Invoke-PilotProcess $first $setupArguments
     Assert-InstalledPayload $fixture $Version
     Assert-UserFiles $userFiles $original
@@ -187,11 +214,11 @@ if ($Stage -eq 'CheckUnsignedUpgrade') {
     $upgradeVersion = "$($next.Major).$($next.Minor).$($next.Build + 1)"
     Set-Content -LiteralPath $fixtureFile 'second'
     $second = Build-PilotSetup $fixture (Join-Path $build 'second') $upgradeVersion @('--no-signing')
+    Add-TestDownloadMarker $second
     Invoke-PilotProcess $second $setupArguments
     Assert-InstalledPayload $fixture $upgradeVersion
     Assert-UserFiles $userFiles $original
-    Invoke-PilotProcess (Read-InstalledUninstaller).FullName $silent
-    Assert-Uninstalled
+    Wait-PilotUninstall (Read-InstalledUninstaller).FullName
     Assert-UserFiles $userFiles $original
     Write-Output 'Unsigned fixture passed install, upgrade, uninstall, and external data checks.'
     return
@@ -200,8 +227,11 @@ if ($Stage -eq 'CheckUnsignedUpgrade') {
 if ([string]::IsNullOrWhiteSpace($ExpectedPublisher)) { throw 'The signed check requires the expected publisher.' }
 $signTool = Find-SignTool
 $setup = Get-Item -LiteralPath (Get-SetupPath $installerOutput $Version)
-Assert-SignedInstallerFile $setup.FullName $signTool
-Invoke-PilotProcess $setup.FullName $setupArguments
+$markedSetup = Join-Path $build $setup.Name
+Copy-Item -LiteralPath $setup.FullName -Destination $markedSetup
+Add-TestDownloadMarker $markedSetup
+Assert-SignedInstallerFile $markedSetup $signTool
+Invoke-PilotProcess $markedSetup $setupArguments
 Assert-InstalledPayload $payload $Version
 Assert-UserFiles $userFiles $original
 $uninstaller = Read-InstalledUninstaller
@@ -215,12 +245,6 @@ foreach ($entry in $signatureReport.binaries) {
         throw "The installed signed binary differs from the signing report: $($entry.path)."
     }
 }
-foreach ($file in Get-ChildItem -LiteralPath $installFolder -Recurse -File -Force) {
-    if (Get-Item -LiteralPath $file.FullName -Stream Zone.Identifier -ErrorAction SilentlyContinue) {
-        throw "An installed file has a download marker: $($file.FullName)."
-    }
-}
-
 $exe = Join-Path $installFolder 'DraftCompass.exe'
 $evidencePath = Join-Path $build 'installed-self-test.json'
 $rule = New-NetFirewallRule -DisplayName 'DraftCompass installed self-test outbound block' `
@@ -234,8 +258,7 @@ try {
 } finally {
     Remove-NetFirewallRule -Name $rule.Name
 }
-Invoke-PilotProcess $uninstaller.FullName $silent
-Assert-Uninstalled
+Wait-PilotUninstall $uninstaller.FullName
 Assert-UserFiles $userFiles $original
 
 $signatures = @(Get-Content -LiteralPath $runLog | ForEach-Object { ConvertFrom-Json -InputObject $_ })
@@ -250,6 +273,7 @@ $hash = (Get-FileHash -LiteralPath $setup.FullName -Algorithm SHA256).Hash.ToLow
     compilerSignatures = $signatures.Count
     payloadSignatures = $signatureReport.signed
     vendorPreserved = $signatureReport.vendorPreserved
+    setupTestZone = 3
     installedMarkedFiles = 0
     install = 'passed'
     uninstall = 'passed'
