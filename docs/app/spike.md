@@ -2,28 +2,45 @@
 
 Phase U exercises the pick-1 layout in a Windows 11 x64 desktop window. The board reads a saved draft and its pinned data pack. Team and position filters and row selection work. Confirm is disabled. The pilot runs in the Microsoft Edge WebView2 Runtime already installed on Windows.
 
-## Run from the ZIP
+## Install and launch the signed pilot
 
-1. For a Windows 11 PC with Smart App Control on, download `DraftCompass-<version>-Windows-x64-signed-pilot` from the approved Windows spike package run. PR and default manual builds produce `DraftCompass-<version>-Windows-x64-unsigned-pilot`. The artifact contains the application ZIP, SHA-256, size, dependency list and `SELF-TEST.json` with the packaged version and headless results. The signed artifact also includes `SIGNATURES.json` with the same version, the source commit, publishers and signature counts.
-2. Compare the SHA-256 of `DraftCompass-<version>-Windows-x64.zip` with the value in `SHA256.txt`, then extract the ZIP and keep the entire `DraftCompass` folder together.
-3. Disconnect networking and double-click `DraftCompass.exe` inside that folder. This opens the fictional sample draft, equivalent to `--smoke`.
-4. To use your own saved draft, open PowerShell in that same folder and run the command below with your local files and draft ID.
+1. On Windows 11 x64 with Smart App Control on, download `DraftCompass-<version>-Windows-x64-signed-installer` from the approved Windows spike package run through a browser. Extract the Actions artifact to get Setup, `SHA256.txt`, and `INSTALLER-VERIFICATION.json`.
+2. Check the SHA-256 of `DraftCompass-<version>-Windows-x64-Setup.exe` against `SHA256.txt`. Check that Windows reports a valid signature for the publisher named in the verification report.
+3. Run Setup as a standard user. It installs to `%LOCALAPPDATA%\Programs\DraftCompass` and adds **DraftCompass** to the Start menu. Keep Windows protections on. If Windows blocks Setup, record the message and the workflow run.
+4. Open **DraftCompass** from the Start menu. This opens the fictional sample draft, equivalent to `--smoke`. To test offline startup, disconnect networking before launching.
+5. Use **Settings → Apps → Installed apps** to uninstall. Keep your real workspace and pinned pack outside the application directory.
+
+To open your own saved draft, run the installed executable with your local workspace, pinned pack, and draft ID.
 
 ```powershell
-.\DraftCompass.exe --workspace 'C:\DraftCompass-local\workspace.sqlite' --draft 'your-draft-id' --pack 'C:\DraftCompass-local\datapack.sqlite'
+& "$env:LOCALAPPDATA\Programs\DraftCompass\DraftCompass.exe" `
+    --workspace 'C:\DraftCompass-local\workspace.sqlite' --draft 'your-draft-id' `
+    --pack 'C:\DraftCompass-local\datapack.sqlite'
 ```
 
 If the Windows window fails to open, record the signed workflow run and collect the `DraftCompass-startup-*.log` file named in the error dialog. The log records the startup stages, including WebView2 initialization and initial local navigation, and preserves the underlying exception. Successful launches also write a startup log in `%TEMP%`.
 
-For the #67 diagnostic, download the signed pilot through the browser, verify its checksum, extract it with Explorer to a fresh folder, and launch it with Smart App Control on. Keep the downloaded files as extracted for this first attempt. Record the artifact, the launch outcome and the last startup stage in #67 and #48. If Windows blocks the executable before it starts, record the Windows message instead.
+## Check the installed files
 
-For a separate retry of the verified signed pilot, use PowerShell's `Unblock-File -LiteralPath` on the exact verified ZIP and extract it again into a new folder. Record that result separately. [Startup investigation](https://github.com/rstevens26/DraftCompass/issues/67)
+Run this PowerShell check before uninstalling. A clean install has zero files with a download marker. Compare the installed uninstaller's publisher with Setup's and record both signatures, the marker count, and the Start menu launch result. [Startup investigation](https://github.com/rstevens26/DraftCompass/issues/67) · [Installer acceptance](https://github.com/rstevens26/DraftCompass/issues/74)
 
-A missing or mismatched pack requires the exact pack used when the saved draft was created. The ZIP contains the fictional sample files and dependency notices in `Notices`.
+```powershell
+$app = Join-Path $env:LOCALAPPDATA 'Programs\DraftCompass'
+$marked = @(Get-ChildItem -LiteralPath $app -File -Recurse -Force | Where-Object {
+    Get-Item -LiteralPath $_.FullName -Stream Zone.Identifier -ErrorAction SilentlyContinue
+})
+"Files with a download marker: $($marked.Count)"
+Get-ChildItem -LiteralPath $app -File -Filter 'unins*.exe' | ForEach-Object {
+    Get-AuthenticodeSignature -LiteralPath $_.FullName |
+        Select-Object Status, @{Name='Publisher'; Expression={$_.SignerCertificate.Subject}}
+}
+```
+
+The signed and unsigned developer ZIP artifacts remain available for CI and development. They contain the fictional sample files, dependency notices and headless evidence. The signed developer ZIP also includes the binary signature report. Real workspaces and data packs are kept separately. A missing or mismatched pack requires the exact pack used when the saved draft was created.
 
 ## Pilot versions
 
-The version comes from `pyproject.toml` and appears in the window title, artifact and ZIP names, and reports. The first signed pilot was 0.1.0 and used the original, unversioned artifact name. When Rob tests a later pilot, tag its source commit `v<version>`. Increment the minor version for the next pilot and the patch version for a fix-only rebuild. Version 1.0.0 is the draft-day release in the project roadmap. [First signed pilot](https://github.com/rstevens26/DraftCompass/actions/runs/50206732242) · [Versioning decision](https://github.com/rstevens26/DraftCompass/issues/68)
+The version comes from `pyproject.toml` and appears in the window title, Setup, artifact and ZIP names, and reports. The first signed pilot was 0.1.0 and used the original, unversioned artifact name. When Rob tests a later pilot, tag its source commit `v<version>`. Increment the minor version for the next pilot and the patch version for a fix-only rebuild. Version 1.0.0 is the draft-day release in the project roadmap. [First signed pilot](https://github.com/rstevens26/DraftCompass/actions/runs/50206732242) · [Versioning decision](https://github.com/rstevens26/DraftCompass/issues/68)
 
 ## Check from source
 
@@ -54,13 +71,13 @@ Create the `windows-signing` GitHub environment with deployment restricted to `m
 | `SIGNING_CERTIFICATE_PROFILE` | Public Trust certificate profile name |
 | `SIGNING_PUBLISHER_SUBJECT` | Exact Authenticode signer certificate subject for the profile, as reported by PowerShell's `SignerCertificate.Subject` |
 
-Dispatch **Windows spike package** on `main` with **Request a signed fictional-data pilot from main** enabled. The packaging job reports the expected signature count. Rob identifies the intended run in Issue [#64](https://github.com/rstevens26/DraftCompass/issues/64) or on his decision card and personally approves the GitHub environment deployment. Codex does not approve or rerun a signing deployment. GitHub Actions readers can download the signed artifact and see the validated publisher name. The artifact expires after seven days.
+Rob dispatches **Windows spike package** on `main` with **Request a signed fictional-data Windows installer from main** enabled. The packaging job reports the expected payload signature count before Rob personally approves the GitHub environment deployment. The installer verification report records the actual payload and compiler signature counts. GitHub Actions readers can download the signed artifact and see the validated publisher name. The artifact expires after seven days. [Signing decision](https://github.com/rstevens26/DraftCompass/issues/64)
 
-After signing, the job clears Azure CLI credentials, verifies every EXE, DLL and PYD after ZIP extraction, and runs the outbound-blocked headless self-test before upload. The self-test process receives no GitHub OIDC request token or URL. CI completion and the Smart App Control launch on a Windows 11 PC are recorded separately in Issue [#48](https://github.com/rstevens26/DraftCompass/issues/48).
+The signing job signs the payload first and uses the pinned Inno Setup compiler to sign Setup and its generated uninstaller. After it clears Azure CLI credentials, it verifies Setup's signature, tests silent install and uninstall, compares the installed files to the signed payload, and runs the installed headless self-test with outbound network access blocked. Test processes receive no GitHub OIDC request token or URL. The native upgrade check follows a second approved installer. [Installer plan](https://github.com/rstevens26/DraftCompass/issues/74)
 
 ## Windows pilot results
 
-Record the unzipped application's results in Issue #48. The workflow's headless result is in `SELF-TEST.json`.
+Record the installed application's results in Issue #48. The installer's CI evidence is in `INSTALLER-VERIFICATION.json`. [Windows pilot acceptance](https://github.com/rstevens26/DraftCompass/issues/48)
 
 | Windows 11 x64 check | Result |
 | --- | --- |

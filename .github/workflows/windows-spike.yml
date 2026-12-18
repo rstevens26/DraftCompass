@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       sign_pilot:
-        description: Request a signed fictional-data pilot from main
+        description: Request a signed fictional-data Windows installer from main
         type: boolean
         default: false
 
@@ -79,10 +79,16 @@ jobs:
         if: ${{ !inputs.sign_pilot }}
         shell: pwsh
         run: ./tools/windows_pilot_package.ps1 -Stage SelfTest -Version $env:PILOT_VERSION
+      - name: Check an unsigned installer fixture and upgrade
+        if: ${{ github.event_name == 'pull_request' }}
+        shell: pwsh
+        run: |
+          ./tools/windows_pilot_installer.ps1 -Stage Prepare
+          ./tools/windows_pilot_installer.ps1 -Stage CheckUnsignedUpgrade -Version $env:PILOT_VERSION
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !inputs.sign_pilot }}
         with:
-          name: DraftCompass-${{ steps.pilot-version.outputs.value }}-Windows-x64-unsigned-pilot
+          name: DraftCompass-${{ steps.pilot-version.outputs.value }}-Windows-x64-unsigned-developer-zip
           path: pilot/
           if-no-files-found: error
           retention-days: 30
@@ -113,6 +119,9 @@ jobs:
         with:
           name: DraftCompass-unsigned-signing-input
           path: dist
+      - name: Prepare the pinned Inno Setup toolchain
+        shell: pwsh
+        run: ./tools/windows_pilot_installer.ps1 -Stage Prepare
       - name: Validate build input and list unsigned files
         shell: pwsh
         env:
@@ -145,6 +154,15 @@ jobs:
           exclude-environment-credential: true
           exclude-azure-cli-credential: false
           exclude-azure-powershell-credential: true
+      - name: Compile and sign the installer and uninstaller
+        shell: pwsh
+        env:
+          SIGNING_ENDPOINT: ${{ vars.SIGNING_ENDPOINT }}
+          SIGNING_ACCOUNT: ${{ vars.SIGNING_ACCOUNT }}
+          SIGNING_CERTIFICATE_PROFILE: ${{ vars.SIGNING_CERTIFICATE_PROFILE }}
+        run: |
+          Remove-Item -LiteralPath dist/DraftCompass/signing-files.txt
+          ./tools/windows_pilot_installer.ps1 -Stage BuildSigned -Version $env:PILOT_VERSION
       - name: Clear the Azure CLI session
         if: ${{ always() && env.AZURE_CONFIG_DIR != '' }}
         shell: pwsh
@@ -167,13 +185,25 @@ jobs:
         env:
           SIGNING_PUBLISHER_SUBJECT: ${{ vars.SIGNING_PUBLISHER_SUBJECT }}
         run: |
-          Remove-Item -LiteralPath dist/DraftCompass/signing-files.txt
           ./tools/windows_pilot_package.ps1 -Stage Zip -Version $env:PILOT_VERSION
           ./tools/windows_pilot_package.ps1 -Stage SelfTest -Version $env:PILOT_VERSION -Inventory dist/signing-inventory.json `
             -ExpectedPublisher $env:SIGNING_PUBLISHER_SUBJECT
+      - name: Verify, install, self-test, and uninstall the signed pilot
+        shell: pwsh
+        env:
+          SIGNING_PUBLISHER_SUBJECT: ${{ vars.SIGNING_PUBLISHER_SUBJECT }}
+        run: |
+          ./tools/windows_pilot_installer.ps1 -Stage CheckSigned -Version $env:PILOT_VERSION `
+            -ExpectedPublisher $env:SIGNING_PUBLISHER_SUBJECT
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: DraftCompass-${{ needs.package.outputs.version }}-Windows-x64-signed-pilot
+          name: DraftCompass-${{ needs.package.outputs.version }}-Windows-x64-signed-installer
+          path: installer/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: DraftCompass-${{ needs.package.outputs.version }}-Windows-x64-signed-developer-zip
           path: pilot/
           if-no-files-found: error
           retention-days: 7
