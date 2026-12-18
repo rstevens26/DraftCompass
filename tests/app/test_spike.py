@@ -1,12 +1,17 @@
 """Regressions specific to bundling a read-only board."""
 
+from functools import partial
 from importlib.metadata import version
 import json
+import logging
 import re
+from tempfile import NamedTemporaryFile
+from types import SimpleNamespace
 
 import pytest
 
 from draftcompass.app.__main__ import main
+from draftcompass.app import windows
 from draftcompass.app.board import load_board, render_board
 from draftcompass.data.inputs import DataError
 from draftcompass.draft.replay import submit
@@ -19,6 +24,26 @@ def test_headless_bundle_without_window(assets, tmp_path):
     assert result['status'] == 'passed'
     assert result['visible_window'] is False
     assert result['pick'] == 1
+
+
+def test_startup_error_reports_path_and_preserves_exception(tmp_path, monkeypatch):
+    monkeypatch.setattr(windows, 'platform', SimpleNamespace(system=lambda: 'Windows', machine=lambda: 'AMD64'))
+    monkeypatch.setattr(windows, 'NamedTemporaryFile', partial(NamedTemporaryFile, dir=tmp_path))
+
+    def failed_window(*_):
+        windows.LOG.info('Loading WinForms and checking the WebView2 renderer')
+        logging.getLogger('pywebview').error('pythonnet could not load')
+        raise OSError('example WinForms startup error')
+
+    monkeypatch.setattr(windows, '_open_window', failed_window)
+    with pytest.raises(DataError, match='See the startup log') as error:
+        windows.show_window('<html></html>')
+    log, = tmp_path.glob('DraftCompass-startup-*.log')
+    assert str(log) in str(error.value)
+    text = log.read_text(encoding='utf-8')
+    assert 'Loading WinForms' in text
+    assert 'pythonnet could not load' in text
+    assert 'OSError: example WinForms startup error' in text
 
 
 def test_embed_local_data_as_inert_json(assets):

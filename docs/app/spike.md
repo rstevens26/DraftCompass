@@ -13,7 +13,13 @@ Phase U exercises the pick-1 layout in a Windows 11 x64 desktop window. The boar
 .\DraftCompass.exe --workspace 'C:\DraftCompass-local\workspace.sqlite' --draft 'your-draft-id' --pack 'C:\DraftCompass-local\datapack.sqlite'
 ```
 
-If Windows reports a WebView2 error, repair Microsoft Edge WebView2 Runtime and retry. A missing or mismatched pack requires the exact pack used when the saved draft was created. The ZIP contains the fictional sample files and dependency notices in `Notices`.
+If the Windows window fails to open, record the signed workflow run and collect the `DraftCompass-startup-*.log` file named in the error dialog. The log records the startup stages, including WebView2 initialization and initial local navigation, and preserves the underlying exception. Successful launches also write a startup log in `%TEMP%`.
+
+For the #67 diagnostic, download the signed pilot through the browser, verify its checksum, extract it with Explorer to a fresh folder, and launch it with Smart App Control on. Keep the downloaded files as extracted for this first attempt. Record the artifact, the launch outcome and the last startup stage in #67 and #48. If Windows blocks the executable before it starts, record the Windows message instead.
+
+For a separate retry of the verified signed pilot, use PowerShell's `Unblock-File -LiteralPath` on the exact verified ZIP and extract it again into a new folder. Record that result separately. [Startup investigation](https://github.com/rstevens26/DraftCompass/issues/67)
+
+A missing or mismatched pack requires the exact pack used when the saved draft was created. The ZIP contains the fictional sample files and dependency notices in `Notices`.
 
 ## Pilot versions
 

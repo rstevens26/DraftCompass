@@ -6,11 +6,11 @@ from inspect import signature
 import json
 import logging
 import platform
+from tempfile import NamedTemporaryFile
 
 from draftcompass.data.inputs import DataError
 
-RUNTIME_ERROR = 'WebView2 could not start. Repair Microsoft Edge WebView2 Runtime and relaunch DraftCompass.'
-LOG = logging.getLogger(__name__)
+LOG = logging.getLogger('draftcompass.startup')
 
 
 def parse_web_message(raw, allowed):
@@ -32,41 +32,69 @@ def parse_web_message(raw, allowed):
 def show_window(html, bridge=None):
     if platform.system() != 'Windows' or platform.machine().upper() not in ('AMD64', 'X86_64'):
         raise DataError('This desktop prototype requires Windows 11 x64.')
-    try:
-        import webview
-        from webview.guilib import initialize
+    with NamedTemporaryFile(mode='w', encoding='utf-8', prefix='DraftCompass-startup-',
+                            suffix='.log', delete=False) as log:
+        handler = logging.StreamHandler(log)
+        handler.setFormatter(logging.Formatter('%(asctime)s %(levelname)s %(name)s %(message)s'))
+        handler.addFilter(lambda record: record.name in (LOG.name, 'pywebview'))
+        root_log = logging.getLogger()
+        old_level = LOG.level
+        LOG.setLevel(logging.INFO)
+        root_log.addHandler(handler)
+        try:
+            _open_window(html, bridge)
+        except Exception as exc:
+            LOG.exception('DraftCompass window startup failed')
+            raise DataError(f'DraftCompass could not open its Windows window. See the startup log at {log.name}.') from exc
+        finally:
+            root_log.removeHandler(handler)
+            LOG.setLevel(old_level)
+            handler.close()
 
-        # The pywebview argument alone still allows MSHTML if WebView2 is missing.
-        if initialize('edgechromium').renderer != 'edgechromium':
-            raise DataError(RUNTIME_ERROR)
-        from webview.platforms import winforms
-        from System import Action
-    except Exception as exc:
-        raise DataError(RUNTIME_ERROR) from exc
+
+def _open_window(html, bridge):
+    LOG.info('Importing pywebview')
+    import webview
+    from webview.guilib import initialize
+
+    LOG.info('Loading WinForms and checking the WebView2 renderer')
+    # The pywebview argument alone still allows MSHTML if WebView2 is missing.
+    renderer = initialize('edgechromium').renderer
+    if renderer != 'edgechromium':
+        raise DataError(f'WebView2 renderer unavailable. pywebview selected {renderer}.')
+    from webview.platforms import winforms
+    from System import Action
 
     webview.settings['ALLOW_FILE_URLS'] = False
     webview.settings['OPEN_EXTERNAL_LINKS_IN_BROWSER'] = False
+    LOG.info('Creating the DraftCompass window')
     window = webview.create_window(f"DraftCompass {version('draftcompass')}", html=html, width=1100, height=740,
                                    min_size=(640, 550))
     methods = {method.__name__: method for method in bridge.methods()} if bridge else {}
     allowed = {name: len(signature(method).parameters) for name, method in methods.items()}
-    startup = {'ready': False, 'failure': False}
+    startup = {'ready': False, 'failure': None}
 
     def protect_window():
         # before_show runs synchronously on the UI thread, before WebView2 dispatches
         # initialization and navigation events. This adapter targets the pinned version.
+        LOG.info('Configuring WebView2 startup and navigation')
         form = winforms.BrowserView.instances[window.uid]
         browser = form.browser
         control = browser.webview
         timer = winforms.WinForms.Timer()
         timer.Interval = 15000
         initial_navigation = None
+        stage = 'WebView2 initialization'
         executor = ThreadPoolExecutor(max_workers=1) if methods else None
 
-        def fail(*_):
+        def fail(reason):
             timer.Stop()
-            startup['failure'] = True
+            startup['failure'] = reason
+            LOG.error('%s', reason)
             form.Close()
+
+        def timeout(*_):
+            fail(f'Timed out waiting for {stage}.')
 
         def message(_, args):
             if not startup['ready'] or not (str(args.Source) == 'about:blank' or str(args.Source).startswith('data:text/html')):
@@ -87,9 +115,12 @@ def show_window(html, bridge=None):
             executor.submit(methods[method], *arguments).add_done_callback(respond)
 
         def initialized(sender, args):
+            nonlocal stage
             if not args.IsSuccess:
-                fail()
+                fail(f'WebView2 initialization failed: {args.InitializationException}')
                 return
+            LOG.info('WebView2 initialization succeeded')
+            stage = 'initial local navigation'
             core = sender.CoreWebView2
             core.Settings.IsWebMessageEnabled = bool(methods)
             core.NewWindowRequested -= browser.on_new_window_request
@@ -107,18 +138,20 @@ def show_window(html, bridge=None):
                 args.Cancel = True
                 return
             initial_navigation = args.NavigationId
+            LOG.info('Initial local navigation started')
 
         def navigation_end(_, args):
             if initial_navigation is None or args.NavigationId != initial_navigation:
                 return
             timer.Stop()
             if args.IsSuccess:
+                LOG.info('Initial local navigation completed')
                 startup['ready'] = True
                 if methods:
                     # Use JSON messages rather than pywebview's eval-based callbacks.
                     control.CoreWebView2.PostWebMessageAsJson('{"ready":true}')
             else:
-                fail()
+                fail(f'Initial local navigation failed: {args.WebErrorStatus}')
 
         control.NavigationStarting -= browser.on_navigation_start
         control.NavigationCompleted -= browser.on_navigation_completed
@@ -128,7 +161,7 @@ def show_window(html, bridge=None):
         control.CoreWebView2InitializationCompleted += initialized
         control.NavigationStarting += navigation_start
         control.NavigationCompleted += navigation_end
-        timer.Tick += fail
+        timer.Tick += timeout
 
         def cleanup(*_):
             timer.Stop()
@@ -140,10 +173,9 @@ def show_window(html, bridge=None):
         timer.Start()
 
     window.events.before_show += protect_window
-    try:
-        webview.start(gui='edgechromium', http_server=False)
-    except Exception as exc:
-        LOG.debug('WebView2 startup failed', exc_info=True)
-        raise DataError(RUNTIME_ERROR) from exc
-    if startup['failure'] or not startup['ready']:
-        raise DataError(RUNTIME_ERROR)
+    LOG.info('Starting the Windows message loop')
+    webview.start(gui='edgechromium', http_server=False)
+    if startup['failure']:
+        raise DataError(startup['failure'])
+    if not startup['ready']:
+        raise DataError('The Windows window closed before initial local navigation completed.')
