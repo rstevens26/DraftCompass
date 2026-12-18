@@ -1,6 +1,7 @@
 """Host the local board in WebView2 on Windows 11 x64."""
 
 from concurrent.futures import ThreadPoolExecutor
+from importlib.metadata import version
 from inspect import signature
 import json
 import logging
@@ -45,7 +46,7 @@ def show_window(html, bridge=None):
 
     webview.settings['ALLOW_FILE_URLS'] = False
     webview.settings['OPEN_EXTERNAL_LINKS_IN_BROWSER'] = False
-    window = webview.create_window('DraftCompass', html=html, width=1100, height=740,
+    window = webview.create_window(f"DraftCompass {version('draftcompass')}", html=html, width=1100, height=740,
                                    min_size=(640, 550))
     methods = {method.__name__: method for method in bridge.methods()} if bridge else {}
     allowed = {name: len(signature(method).parameters) for name, method in methods.items()}

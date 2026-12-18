@@ -10,7 +10,8 @@ param(
     [ValidatePattern('^[0-9a-f]{40}$')]
     [string] $SourceCommit,
     [string] $ExpectedPublisher,
-    [string] $Report
+    [string] $Report,
+    [string] $Version
 )
 
 $ErrorActionPreference = 'Stop'
@@ -83,8 +84,8 @@ if ($Stage -eq 'Catalog') {
     return
 }
 
-if ([string]::IsNullOrWhiteSpace($ExpectedPublisher) -or [string]::IsNullOrWhiteSpace($Report)) {
-    throw 'Verification requires the expected signing publisher and report path.'
+if ([string]::IsNullOrWhiteSpace($ExpectedPublisher) -or [string]::IsNullOrWhiteSpace($Report) -or !$Version) {
+    throw 'Verification requires the expected signing publisher, report path and pilot version.'
 }
 $sdk = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
 $signTool = Get-ChildItem -Path "$sdk/*/x64/signtool.exe" -File |
@@ -120,6 +121,7 @@ $results = for ($index = 0; $index -lt $paths.Count; $index++) {
 $signed = @($results | Where-Object { $_.signature -eq 'new' }).Count
 [ordered]@{
     commit = $SourceCommit
+    version = $Version
     unsignedBeforeSigning = @($entries | Where-Object { $_.kind -eq 'unsigned' }).Count
     signed = $signed
     vendorPreserved = $results.Count - $signed

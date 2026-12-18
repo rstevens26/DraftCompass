@@ -2,6 +2,7 @@
 
 import argparse
 import ctypes
+from importlib.metadata import version
 import json
 from pathlib import Path
 import re
@@ -34,6 +35,7 @@ def self_test(assets, template):
     if data['players'][0]['stats']['state'] != 'matched' or original != [sha256(path.read_bytes()) for path in (pack, workspace)]:
         raise DataError('The demo stats are missing or its files changed during the read.')
     return {
+        'version': version('draftcompass'),
         'status': 'passed', 'mode': 'headless', 'visible_window': False,
         'pick': data['pick']['number'], 'rows': len(data['players']), 'read_only': True, 'desktop_board_checked': True,
         'board_preparation_ms': round((perf_counter() - started) * 1000),
