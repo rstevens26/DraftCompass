@@ -126,6 +126,7 @@ jobs:
           $signingConfig = Join-Path $env:RUNNER_TEMP 'draftcompass-signing-azure'
           "AZURE_CONFIG_DIR=$signingConfig" >> $env:GITHUB_ENV
       - name: Authenticate to Azure with GitHub OIDC
+        id: azure-login
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ vars.SIGNING_AZURE_CLIENT_ID }}
@@ -147,11 +148,15 @@ jobs:
       - name: Clear the Azure CLI session
         if: ${{ always() && env.AZURE_CONFIG_DIR != '' }}
         shell: pwsh
+        env:
+          SIGNING_LOGIN_OUTCOME: ${{ steps.azure-login.outcome }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           try {
-            az logout
-            az account clear
+            if ($env:SIGNING_LOGIN_OUTCOME -eq 'success') {
+              az logout
+              az account clear
+            }
           } finally {
             if (Test-Path -LiteralPath $env:AZURE_CONFIG_DIR) {
               Remove-Item -LiteralPath $env:AZURE_CONFIG_DIR -Recurse -Force

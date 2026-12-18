@@ -34,7 +34,7 @@ The asset builder takes a new directory. For headless verification on either Lin
 
 ## Request a signed pilot
 
-After Azure identity validation, configure a Public Trust certificate profile in Microsoft Artifact Signing. Set up an Entra application with a federated credential for issuer `https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange`, and subject `repo:rstevens26/DraftCompass:environment:windows-signing`. Grant the application the Artifact Signing Certificate Profile Signer role for the pilot profile where supported.
+After Azure identity validation, configure a Public Trust certificate profile in Microsoft Artifact Signing. Set up an Entra application with a federated credential for issuer `https://token.actions.githubusercontent.com` and audience `api://AzureADTokenExchange`. Use the exact subject shown under **Federated token details** in the **Authenticate to Azure with GitHub OIDC** step. DraftCompass uses the ID-based subject `repo:rstevens26@<owner-id>/DraftCompass@<repo-id>:environment:windows-signing`. For initial setup, use the repository owner ID and repository ID in Azure's GitHub Actions credential form. Grant the application the Artifact Signing Certificate Profile Signer role for the pilot profile where supported.
 
 Create the `windows-signing` GitHub environment with deployment restricted to `main` and Rob as its required reviewer. Set these environment variables:
 
