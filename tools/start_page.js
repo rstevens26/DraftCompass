@@ -4,6 +4,10 @@ const homeButton = element("#return-to-drafts");
 const startDrafts = element("#start-drafts");
 const startLeague = element("#start-league");
 const startPack = element("#start-pack-id");
+const sampleSection = element("#start-sample");
+const resumeSample = element("#resume-sample");
+const newSample = element("#new-sample");
+const sampleDialog = element("#sample-dialog");
 let catalog = null;
 let startBusy = false;
 
@@ -20,6 +24,10 @@ function syncStartControls() {
 
 function renderStartChoices(result) {
   catalog = result;
+  sampleSection.hidden = !result.sample_available;
+  resumeSample.classList.toggle("primary", !result.workspace_ready);
+  resumeSample.textContent = result.sample_started ? "Resume sample practice" : "Start sample practice";
+  newSample.hidden = !result.sample_started;
   startLeague.replaceChildren(new Option("Select a league", ""), ...result.leagues.map(
     ({league_name, season, version_id}) => new Option(`${league_name} · ${season} · ${version_id}`, version_id)));
   startPack.replaceChildren(new Option("Select a pack", ""), ...result.packs.map((id) => new Option(id, id)));
@@ -69,25 +77,39 @@ function showDraftStart() {
   runStartAction(async () => renderStartChoices(await startAction("drafts", bootstrap.startup)));
 }
 
+async function openBoard(result) {
+  session = result.session;
+  liveView = result.view;
+  startPage.hidden = true;
+  desktopMain.hidden = false;
+  homeButton.hidden = false;
+  initializeBoard();
+  await update(acknowledgeCurrent);
+  query.focus();
+}
+
 function openDraft(mode, id, pack, kind) {
-  if (!catalog) return;
-  runStartAction(async () => {
-    const result = await startAction("start", bootstrap.startup, catalog.catalog_id, mode, id, pack, kind);
-    session = result.session;
-    liveView = result.view;
-    startPage.hidden = true;
-    desktopMain.hidden = false;
-    homeButton.hidden = false;
-    initializeBoard();
-    await update(acknowledgeCurrent);
-    query.focus();
-  });
+  if (catalog) runStartAction(async () => openBoard(
+    await startAction("start", bootstrap.startup, catalog.catalog_id, mode, id, pack, kind)));
+}
+
+function openSample(mode) {
+  if (catalog) runStartAction(async () => openBoard(
+    await startAction("start_sample", bootstrap.startup, catalog.catalog_id, mode)));
 }
 
 if (bootstrap.startup) {
   desktopMain.hidden = true;
   startPage.hidden = false;
   syncStartControls();
+  resumeSample.addEventListener("click", (event) => { if (event.isTrusted) openSample("resume"); });
+  newSample.addEventListener("click", (event) => { if (event.isTrusted) sampleDialog.showModal(); });
+  element("#cancel-new-sample").addEventListener("click", () => sampleDialog.close());
+  element("#confirm-new-sample").addEventListener("click", (event) => {
+    if (!event.isTrusted || !sampleDialog.open) return;
+    sampleDialog.close();
+    openSample("new");
+  });
   for (const [button, method] of [["#start-workspace", "choose_workspace"], ["#start-pack", "choose_pack"]]) {
     element(button).addEventListener("click", () => runStartAction(async () => {
       const result = await startAction(method, bootstrap.startup);

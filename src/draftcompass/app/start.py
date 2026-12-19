@@ -32,11 +32,13 @@ def workspace_choices(path):
 
 
 class StartBridge(DraftBridge):
-    def __init__(self, workspace_path=None, packs_directory=None):
+    def __init__(self, workspace_path=None, packs_directory=None, *, sample=None):
         super().__init__(None)
         self.startup_id = uuid4().hex
         self._path = Path(workspace_path or default_workspace()).resolve()
         self._packs_dir = Path(packs_directory or data_directory() / 'packs').resolve()
+        self._sample = sample
+        self._sample_started = False
         self._selected_packs = {}
         self._packs = {}
         self._leagues = set()
@@ -55,7 +57,7 @@ class StartBridge(DraftBridge):
         self._lock.close()
 
     def methods(self):
-        return (*super().methods(), self.drafts, self.choose_workspace, self.choose_pack, self.start, self.home)
+        return (*super().methods(), self.drafts, self.choose_workspace, self.choose_pack, self.start, self.start_sample, self.home)
 
     def _start_action(self, action, *args):
         try:
@@ -85,8 +87,10 @@ class StartBridge(DraftBridge):
         self._leagues = {league['version_id'] for league in leagues}
         self._drafts = {draft['draft_id']: draft['pack_id'] for draft in drafts}
         self._catalog_id = uuid4().hex
+        self._sample_started = bool(self._sample and self._sample.present)
         return {'catalog_id': self._catalog_id, 'workspace_ready': self._path.is_file(), 'leagues': leagues,
-                'drafts': drafts, 'packs': sorted(packs)}
+                'drafts': drafts, 'packs': sorted(packs), 'sample_available': self._sample is not None,
+                'sample_started': self._sample_started}
 
     def drafts(self, startup_id=None):
         return self._start_action(self._list, startup_id)
@@ -99,6 +103,8 @@ class StartBridge(DraftBridge):
         if choice is None:
             return None
         path = Path(choice).resolve()
+        if self._sample and path.is_relative_to(self._sample.folder):
+            raise InvalidRequest('Open the fictional files through Sample practice.')
         if kind == 'workspace':
             workspace_choices(path)
             self._path = path
@@ -117,13 +123,24 @@ class StartBridge(DraftBridge):
     def choose_pack(self, startup_id=None):
         return self._start_action(self._choose, startup_id, 'pack')
 
+    def _require_catalog(self, startup_id, catalog_id):
+        self._require_start(startup_id)
+        if catalog_id != self._catalog_id or not catalog_id:
+            raise InvalidRequest('Refresh the draft list before continuing.')
+
+    def _activate(self, hold, path, draft_id, pack, request):
+        controller = DraftController(path, draft_id, pack)
+        result = {'session': controller.session_id, 'view': controller.board(controller.session_id, FILTERS)}
+        self._lock = hold.pop_all()
+        self._controller = controller
+        self._opened = (request, result)
+        return result
+
     def _open(self, startup_id, catalog_id, mode, identifier, pack_id, kind):
         request = (startup_id, catalog_id, mode, identifier, pack_id, kind)
         if self._opened and self._opened[0] == request:
             return self._opened[1]
-        self._require_start(startup_id)
-        if catalog_id != self._catalog_id or not catalog_id:
-            raise InvalidRequest('Refresh the draft list before continuing.')
+        self._require_catalog(startup_id, catalog_id)
         identifier = string_argument(identifier, 'draft or league ID')
         pack_id = string_argument(pack_id, 'pack ID')
         pack = self._packs.get(pack_id)
@@ -150,15 +167,31 @@ class StartBridge(DraftBridge):
                     new_draft(path, identifier, pack, kind=kind, draft_id=draft_id)
                 elif tuple(existing) != (identifier, pack_id, kind):
                     raise InvalidRequest('Refresh the list before starting a different draft.')
-            controller = DraftController(path, draft_id, pack)
-            result = {'session': controller.session_id, 'view': controller.board(controller.session_id, FILTERS)}
-            self._lock = hold.pop_all()
-            self._controller = controller
-            self._opened = (request, result)
-        return result
+            return self._activate(hold, path, draft_id, pack, request)
 
     def start(self, startup_id=None, catalog_id=None, mode=None, identifier=None, pack_id=None, kind=None):
         return self._start_action(self._open, startup_id, catalog_id, mode, identifier, pack_id, kind)
+
+    def _open_sample(self, startup_id, catalog_id, mode):
+        request = (startup_id, catalog_id, 'sample', mode)
+        if self._opened and self._opened[0] == request:
+            return self._opened[1]
+        self._require_catalog(startup_id, catalog_id)
+        if self._sample is None or mode not in ('resume', 'new') or (mode == 'new' and not self._sample_started):
+            raise InvalidRequest('Open Sample practice from the Drafts page.')
+        sample_id = f'sample-{catalog_id}'
+        try:
+            self._sample.prepare(sample_id)
+            metadata = self._sample.owned_metadata()
+            with ExitStack() as hold:
+                path = hold.enter_context(workspace_instance(self._sample.workspace_path))
+                draft_id = self._sample.draft(metadata, sample_id if mode == 'new' else None)
+                return self._activate(hold, path, draft_id, self._sample.pack_path, request)
+        except (DataError, OSError, sqlite3.Error) as error:
+            raise InvalidRequest('Sample practice could not be opened. Close any other sample window and check the sample files.') from error
+
+    def start_sample(self, startup_id=None, catalog_id=None, mode=None):
+        return self._start_action(self._open_sample, startup_id, catalog_id, mode)
 
     def _home(self, session):
         if self._controller is None or session != self._controller.session_id:

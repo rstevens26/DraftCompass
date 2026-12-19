@@ -9,10 +9,11 @@ from pathlib import Path
 import re
 import sqlite3
 import sys
+from tempfile import TemporaryDirectory
 from time import perf_counter
 
 from draftcompass.app.board import DISABLED_CONFIRM, load_board, render_board, render_desktop, render_start_page
-from draftcompass.data.inputs import DataError, sha256
+from draftcompass.data.inputs import DataError, data_directory, sha256
 
 
 def self_test(assets, template):
@@ -36,6 +37,16 @@ def self_test(assets, template):
     if (len(view['board']['display_slots']) != 8 or DISABLED_CONFIRM not in desktop or
             'id="draft-start"' not in start_page or '<a ' in desktop):
         raise DataError('The packaged interactive board is invalid.')
+    from draftcompass.app.sample import SamplePractice
+    from draftcompass.app.start import StartBridge
+
+    with TemporaryDirectory(prefix='draftcompass-self-test-') as directory:
+        root = Path(directory)
+        with closing(StartBridge(root / 'workspace.sqlite', root / 'packs', sample=SamplePractice(root, assets))) as starter:
+            catalog = starter.drafts(starter.startup_id)['value']
+            opened = starter.start_sample(starter.startup_id, catalog['catalog_id'], 'resume')
+            if not opened['ok'] or len(opened['value']['view']['board']['display_slots']) != 220:
+                raise DataError('The bundled fictional practice draft could not be opened.')
     if data['players'][0]['stats']['state'] != 'matched' or original != [sha256(path.read_bytes()) for path in (pack, workspace)]:
         raise DataError('The demo stats are missing or its files changed during the read.')
     return {
@@ -100,10 +111,11 @@ def main(argv=None):
             data = load_board(*paths)
             show_window(render_board(template, data))
         else:
+            from draftcompass.app.sample import SamplePractice
             from draftcompass.app.start import StartBridge
 
             desktop_template = (assets / 'desktop.html').read_text(encoding='utf-8')
-            with closing(StartBridge()) as bridge:
+            with closing(StartBridge(sample=SamplePractice(data_directory(), assets))) as bridge:
                 show_window(render_start_page(desktop_template, bridge.startup_id), bridge, bind_picker=bridge.bind_picker)
     except (DataError, OSError, sqlite3.Error, UnicodeError) as exc:
         report_error(exc, visible=not args.self_test)
