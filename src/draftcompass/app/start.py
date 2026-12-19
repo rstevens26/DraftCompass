@@ -1,0 +1,170 @@
+"""Choose local draft inputs without exposing filesystem paths to the board."""
+
+from contextlib import ExitStack, closing
+from pathlib import Path
+import re
+import sqlite3
+from uuid import uuid4
+
+from draftcompass.app.controller import DraftBridge, DraftController, InvalidRequest, string_argument
+from draftcompass.app.instance import workspace_instance
+from draftcompass.data.inputs import DataError, data_directory
+from draftcompass.data.pack import open_pack
+from draftcompass.draft.replay import new_draft
+from draftcompass.league.workspace import default_workspace, workspace
+
+PACK_FILE = re.compile(r'datapack-(dp-[a-f0-9]{12})\.sqlite')
+FILTERS = {'team': None, 'position': None}
+
+
+def workspace_choices(path):
+    with workspace(path) as conn:
+        leagues = [dict(row) for row in conn.execute(
+            'SELECT version_id, league_name, season FROM league_config_version '
+            'ORDER BY season DESC, league_name, version_id'
+        )]
+        drafts = [dict(row) for row in conn.execute(
+            'SELECT draft_id, league_name, season, kind, started_at, pack_id '
+            'FROM draft JOIN league_config_version USING (version_id) '
+            'ORDER BY started_at DESC, draft_id'
+        )]
+    return leagues, drafts
+
+
+class StartBridge(DraftBridge):
+    def __init__(self, workspace_path=None, packs_directory=None):
+        super().__init__(None)
+        self.startup_id = uuid4().hex
+        self._path = Path(workspace_path or default_workspace()).resolve()
+        self._packs_dir = Path(packs_directory or data_directory() / 'packs').resolve()
+        self._selected_packs = {}
+        self._packs = {}
+        self._leagues = set()
+        self._drafts = {}
+        self._catalog_id = None
+        self._opened = None
+        self._lock = ExitStack()
+        self._pick_file = None
+
+    def bind_picker(self, pick_file):
+        self._pick_file = pick_file
+
+    def close(self):
+        self._controller = None
+        self._opened = None
+        self._lock.close()
+
+    def methods(self):
+        return (*super().methods(), self.drafts, self.choose_workspace, self.choose_pack, self.start, self.home)
+
+    def _start_action(self, action, *args):
+        try:
+            return {'ok': True, 'value': action(*args)}
+        except (DataError, OSError, sqlite3.Error) as error:
+            if isinstance(error, InvalidRequest):
+                message = str(error)
+            else:
+                message = 'Draft setup could not use the selected workspace or pack. Check the file and try again.'
+            return {'ok': False, 'code': 'start_error', 'message': message}
+
+    def _require_start(self, startup_id):
+        if startup_id != self.startup_id or self._controller is not None:
+            raise InvalidRequest('Open the start page again.')
+
+    def _list(self, startup_id):
+        self._require_start(startup_id)
+        packs = {}
+        if self._packs_dir.is_dir():
+            for path in sorted(self._packs_dir.iterdir()):
+                match = PACK_FILE.fullmatch(path.name)
+                if match and path.is_file():
+                    packs[match[1]] = path
+        packs.update(self._selected_packs)
+        leagues, drafts = workspace_choices(self._path) if self._path.exists() else ([], [])
+        self._packs = packs
+        self._leagues = {league['version_id'] for league in leagues}
+        self._drafts = {draft['draft_id']: draft['pack_id'] for draft in drafts}
+        self._catalog_id = uuid4().hex
+        return {'catalog_id': self._catalog_id, 'workspace_ready': self._path.is_file(), 'leagues': leagues,
+                'drafts': drafts, 'packs': sorted(packs)}
+
+    def drafts(self, startup_id=None):
+        return self._start_action(self._list, startup_id)
+
+    def _choose(self, startup_id, kind):
+        self._require_start(startup_id)
+        if self._pick_file is None:
+            raise InvalidRequest('The native file picker is unavailable.')
+        choice = self._pick_file()
+        if choice is None:
+            return None
+        path = Path(choice).resolve()
+        if kind == 'workspace':
+            workspace_choices(path)
+            self._path = path
+        else:
+            try:
+                with closing(open_pack(path)) as pack:
+                    pack_id = pack.execute('SELECT pack_id FROM data_pack').fetchone()[0]
+            except (DataError, OSError, sqlite3.Error) as error:
+                raise InvalidRequest('The selected file is not a valid DraftCompass data pack.') from error
+            self._selected_packs[pack_id] = path
+        return self._list(startup_id)
+
+    def choose_workspace(self, startup_id=None):
+        return self._start_action(self._choose, startup_id, 'workspace')
+
+    def choose_pack(self, startup_id=None):
+        return self._start_action(self._choose, startup_id, 'pack')
+
+    def _open(self, startup_id, catalog_id, mode, identifier, pack_id, kind):
+        request = (startup_id, catalog_id, mode, identifier, pack_id, kind)
+        if self._opened and self._opened[0] == request:
+            return self._opened[1]
+        self._require_start(startup_id)
+        if catalog_id != self._catalog_id or not catalog_id:
+            raise InvalidRequest('Refresh the draft list before continuing.')
+        identifier = string_argument(identifier, 'draft or league ID')
+        pack_id = string_argument(pack_id, 'pack ID')
+        pack = self._packs.get(pack_id)
+        if pack is None:
+            raise InvalidRequest('Choose an installed data pack. For an existing draft, restore its pinned pack.')
+        if mode == 'resume' and kind is None:
+            if self._drafts.get(identifier) != pack_id:
+                raise InvalidRequest('Resume requires the exact data pack pinned to this draft.')
+        elif mode == 'new' and kind in ('live', 'practice'):
+            if identifier not in self._leagues:
+                raise InvalidRequest('Choose an imported league configuration.')
+        else:
+            raise InvalidRequest('Choose whether to resume or start a draft.')
+        with ExitStack() as hold:
+            path = hold.enter_context(workspace_instance(self._path))
+            draft_id = identifier
+            if mode == 'new':
+                draft_id = f'draft-{catalog_id}'
+                with workspace(path) as conn:
+                    existing = conn.execute(
+                        'SELECT version_id, pack_id, kind FROM draft WHERE draft_id = ?', (draft_id,)
+                    ).fetchone()
+                if existing is None:
+                    new_draft(path, identifier, pack, kind=kind, draft_id=draft_id)
+                elif tuple(existing) != (identifier, pack_id, kind):
+                    raise InvalidRequest('Refresh the list before starting a different draft.')
+            controller = DraftController(path, draft_id, pack)
+            result = {'session': controller.session_id, 'view': controller.board(controller.session_id, FILTERS)}
+            self._lock = hold.pop_all()
+            self._controller = controller
+            self._opened = (request, result)
+        return result
+
+    def start(self, startup_id=None, catalog_id=None, mode=None, identifier=None, pack_id=None, kind=None):
+        return self._start_action(self._open, startup_id, catalog_id, mode, identifier, pack_id, kind)
+
+    def _home(self, session):
+        if self._controller is None or session != self._controller.session_id:
+            raise InvalidRequest('This draft session is no longer active.')
+        self.close()
+        return self._list(self.startup_id)
+
+    def home(self, session=None):
+        return self._start_action(self._home, session)

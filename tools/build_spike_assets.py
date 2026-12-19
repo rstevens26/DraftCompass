@@ -70,6 +70,39 @@ def build_shell(design):
 
 def build_desktop_shell(pilot):
     markup = pilot.split(PAYLOAD, 1)[0]
+    markup = markup.replace('<main>', '''<section id="draft-start" hidden aria-labelledby="start-title">
+  <h1 id="start-title" tabindex="-1">Drafts</h1>
+  <div class="start-actions">
+    <button id="start-workspace" class="control" type="button">Open workspace…</button>
+    <button id="start-pack" class="control" type="button">Choose data pack…</button>
+    <button id="start-refresh" class="control" type="button">Refresh</button>
+  </div>
+  <p id="start-status" role="status"></p>
+  <section aria-labelledby="resume-title">
+    <h2 id="resume-title">Resume a draft</h2>
+    <ul id="start-drafts"></ul>
+  </section>
+  <form id="new-draft" aria-labelledby="new-draft-title">
+    <h2 id="new-draft-title">Start a draft</h2>
+    <label for="start-league">League configuration</label>
+    <select class="control" id="start-league" required></select>
+    <label for="start-pack-id">Data pack</label>
+    <select class="control" id="start-pack-id" required></select>
+    <label for="start-kind">Draft type</label>
+    <select class="control" id="start-kind">
+      <option value="practice">Practice</option><option value="live">Live</option>
+    </select>
+    <button id="start-new" class="control primary" type="submit">Start draft</button>
+  </form>
+  <details>
+    <summary>Import a league or build a pack</summary>
+    <p>Run these commands in your DraftCompass Python environment. Then return here and choose Refresh.</p>
+    <pre>python -m draftcompass.league import-config "C:\\DraftCompass-data\\league.json"</pre>
+    <pre>python -m draftcompass.data build --manifest "C:\\DraftCompass-data\\selection.json"</pre>
+  </details>
+</section>
+<main id="desktop-main">
+  <button id="return-to-drafts" class="control" type="button" hidden>Drafts</button>''', 1)
     markup = markup.replace('Why consider</th>', 'Availability at your next pick</th>')
     markup = markup.replace('Read-only preview</small>', 'Choose a player to review the pick.</small>')
     markup = markup.replace('DraftCompass · Read-only Windows preview', 'DraftCompass')
@@ -98,6 +131,15 @@ def build_desktop_shell(pilot):
                             '<button id="other-entry" class="control" type="button">Other player…</button>')
     markup = markup.replace('  <footer>', '  <details id="pick-history"><summary>Pick history</summary><ol id="history-list"></ol></details>\n  <footer>', 1)
     markup = markup.replace('</head>', '''<style>
+#draft-start { width: min(720px, calc(100% - 32px)); margin: 20px auto; }
+#draft-start[hidden], #desktop-main[hidden], #return-to-drafts[hidden] { display: none; }
+#draft-start section, #draft-start form, #draft-start details { margin-block: 18px; }
+.start-actions, #new-draft { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+#new-draft h2 { flex-basis: 100%; }
+#draft-start pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+#start-drafts { padding-left: 20px; }
+#start-drafts li { margin-block: 8px; }
+#start-drafts button { margin-left: 8px; }
 .pick-entry { padding: 8px 18px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 9px; }
 .pick-entry label, #pick-history summary { font-weight: 650; }
 #entry-query { min-width: 160px; flex: 1 1 190px; }
@@ -119,7 +161,8 @@ def build_desktop_shell(pilot):
   </dialog>
 </main>''')
     behavior = Path(__file__).with_name('desktop_board.js').read_text(encoding='utf-8')
-    return markup + PAYLOAD + '\n<script>\n' + behavior + '\n</script>\n</body>\n</html>\n'
+    startup = Path(__file__).with_name('start_page.js').read_text(encoding='utf-8')
+    return markup + PAYLOAD + '\n<script>\n' + behavior + '\n' + startup + '\n</script>\n</body>\n</html>\n'
 
 
 def synthetic_pack(path):

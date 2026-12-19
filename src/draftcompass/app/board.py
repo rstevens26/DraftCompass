@@ -65,3 +65,7 @@ def render_board(template, data):
 
 def render_desktop(template, session_id, view):
     return render_board(template, {'session': session_id, 'view': view})
+
+
+def render_start_page(template, startup_id):
+    return render_board(template, {'startup': startup_id})

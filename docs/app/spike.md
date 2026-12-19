@@ -7,7 +7,7 @@ Phase U exercises the pick-1 layout in a Windows 11 x64 desktop window. The boar
 1. On Windows 11 x64 with Smart App Control on, download `DraftCompass-<version>-Windows-x64-signed-installer` from the approved Windows spike package run through a browser. Extract the Actions artifact to get Setup, `SHA256.txt`, and `INSTALLER-VERIFICATION.json`.
 2. Check the SHA-256 of `DraftCompass-<version>-Windows-x64-Setup.exe` against `SHA256.txt`. Check that Windows reports a valid signature for the publisher named in the verification report.
 3. Run Setup as a standard user. It installs to `%LOCALAPPDATA%\Programs\DraftCompass` and adds **DraftCompass** to the Start menu. Keep Windows protections on. If Windows blocks Setup, record the message and the workflow run.
-4. Open **DraftCompass** from the Start menu. This opens the fictional sample draft, equivalent to `--smoke`. To test offline startup, disconnect networking before launching.
+4. Open **DraftCompass** from the Start menu. The 0.3.0 pilot opens the fictional sample draft. Builds with the Drafts page open the local chooser. The `--smoke` launch option always opens the fictional sample. To test offline startup, disconnect networking before launching.
 5. Use **Settings → Apps → Installed apps** to uninstall. Keep your real workspace and pinned pack outside the application directory.
 
 To open your own saved draft, run the installed executable with your local workspace, pinned pack, and draft ID.

@@ -1,7 +1,7 @@
 "use strict";
 
 const bootstrap = JSON.parse(document.querySelector("#draft-data").textContent);
-const session = bootstrap.session;
+let session = bootstrap.session;
 const element = (selector) => document.querySelector(selector);
 const text = (selector, value) => { element(selector).textContent = value; };
 const team = element("#ranking-team");
@@ -74,6 +74,7 @@ function selected() {
 }
 
 function reflectConfirm() {
+  if (!liveView) return;
   const pick = liveView.board.on_clock;
   const pendingBoard = busy || !ready || !acknowledged;
   const active = filters();
@@ -283,7 +284,7 @@ async function draw(selectedUid, focusUid) {
 }
 
 async function update(operation) {
-  if (busy || !ready) return;
+  if (busy || !ready || !liveView) return;
   busy = true;
   reflectConfirm();
   text("#confirm-hint", "Updating the draft board…");
@@ -388,7 +389,7 @@ function setMatch(index) {
 }
 
 async function refreshSearch() {
-  if (!ready || busy) return;
+  if (!ready || busy || !liveView) return;
   searchOpen = true;
   const generation = ++searchGeneration;
   const display = liveView.display_id;
@@ -518,17 +519,28 @@ function sizeList() {
 const sizing = new ResizeObserver(sizeList);
 for (const target of [element(".rankings-header"), element(".turn"), footer]) sizing.observe(target);
 window.addEventListener("resize", sizeList);
-for (const option of Array.from(position.options)) {
-  if (option.value !== "all" && !liveView.board.eligible_positions.includes(option.value.toUpperCase())) option.remove();
+const originalPositions = Array.from(position.options, (option) => option.cloneNode(true));
+
+function initializeBoard() {
+  team.value = "all";
+  position.replaceChildren(...originalPositions.filter((option) => option.value === "all" ||
+    liveView.board.eligible_positions.includes(option.value.toUpperCase())).map((option) => option.cloneNode(true)));
+  searchTeam.replaceChildren(...Array.from(team.options, (option) => option.cloneNode(true)), new Option("Team unknown", "unknown"));
+  searchPosition.replaceChildren(...Array.from(position.options, (option) => option.cloneNode(true)));
+  searchTeam.value = searchPosition.value = "all";
+  entryContext = writeRequest = queuedRow = null;
+  queuedFilter = false;
+  query.value = "";
+  hideMatches();
+  paint(liveView, null);
+  sizeList();
 }
-searchTeam.replaceChildren(...Array.from(team.options, (option) => option.cloneNode(true)), new Option("Team unknown", "unknown"));
-searchPosition.replaceChildren(...Array.from(position.options, (option) => option.cloneNode(true)));
-paint(liveView, null);
-sizeList();
+if (liveView) initializeBoard();
 transport?.addEventListener("message", ({data}) => {
   if (data.ready && !ready) {
     ready = true;
-    update(acknowledgeCurrent);
+    if (liveView) update(acknowledgeCurrent);
+    else if (bootstrap.startup) showDraftStart();
     return;
   }
   const request = pending.get(data.id);

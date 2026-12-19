@@ -1,6 +1,10 @@
 # Desktop draft controller
 
-The Phase F controller opens one saved draft on Windows 11 x64. It uses the exact workspace, draft ID and pinned pack passed at launch. The read-only Phase U pilot is still accessible through `--smoke`, or `--pilot` with an explicit saved draft.
+DraftCompass opens on the Drafts page on Windows 11 x64. The page starts with the default local workspace and its installed packs. Use **Open workspace** to select a workspace from an existing CLI league import or **Choose data pack** to select a built local pack. Use **Refresh** after adding a configuration or pack through the CLI.
+
+To resume, choose a saved draft after its pinned pack is available. To start a draft, choose an imported league configuration, a data pack, and Practice or Live. The **Start draft** button creates the draft. Use **Drafts** on the board to return to the chooser. The board always uses the active draft's immutable configuration and exact pinned pack.
+
+The direct CLI entry still opens the exact workspace, draft ID and pinned pack passed at launch. The read-only Phase U pilot is accessible through `--smoke`, or `--pilot` with an explicit saved draft.
 
 ```powershell
 .\DraftCompass.exe --workspace 'C:\DraftCompass-local\workspace.sqlite' --draft 'your-draft-id' --pack 'C:\DraftCompass-local\datapack.sqlite'
