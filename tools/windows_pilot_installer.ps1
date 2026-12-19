@@ -29,23 +29,43 @@ function Get-VerifiedDownload($Url, $Path, $Hash) {
     }
 }
 
-function Invoke-PilotProcess($Path, $Arguments) {
+function Invoke-PilotProcess($Path, $Arguments, $ExpectedExitCode = 0) {
     $process = Start-Process -FilePath $Path -ArgumentList $Arguments -Environment $processEnvironment -PassThru
     if (!$process.WaitForExit(90000)) {
         Stop-Process -Id $process.Id -Force
         throw "$Path exceeded the 90-second limit."
     }
-    if ($process.ExitCode -ne 0) { throw "$Path exited with code $($process.ExitCode)." }
+    if ($process.ExitCode -ne $ExpectedExitCode) { throw "$Path exited with code $($process.ExitCode)." }
 }
 
 function Get-SetupPath($Output, $PilotVersion) {
     Join-Path $Output "DraftCompass-$PilotVersion-Windows-x64-Setup.exe"
 }
 
-function Build-PilotSetup($Source, $Output, $PilotVersion, $CompilerOptions) {
+function Write-UpgradeInputs($Source, $Output, $PilotVersion, $Reviewed) {
     New-Item -ItemType Directory -Force $Output | Out-Null
+    $inputs = @()
+    if ($Reviewed) { $inputs += @('--reviewed', $Reviewed) }
+    $include = Join-Path $Output 'upgrade-plan.iss'
+    $checks = Join-Path $Output 'upgrade-path-checks.iss'
+    $inventory = Join-Path $Output "DraftCompass-$PilotVersion-payload.json"
+    & python "$PSScriptRoot/windows_upgrade_plan.py" $Source $PilotVersion $include $checks $inventory @inputs
+    if ($LASTEXITCODE -ne 0) { throw "An installer upgrade plan could not be verified for $PilotVersion." }
+    @("-dUpgradePlan=$((Get-Item -LiteralPath $include).FullName)",
+      "-dUpgradePathChecks=$((Get-Item -LiteralPath $checks).FullName)")
+}
+
+function Get-ReviewedUpgrade($PilotVersion) {
+    $reviewed = Join-Path $PSScriptRoot "windows-upgrades/$PilotVersion.json"
+    if (Test-Path -LiteralPath $reviewed -PathType Leaf) { $reviewed }
+}
+
+function Build-PilotSetup($Source, $Output, $PilotVersion, $CompilerOptions, $Reviewed) {
+    New-Item -ItemType Directory -Force $Output | Out-Null
+    $inputsFolder = Join-Path $build "inputs/$(Split-Path -Leaf $Output)"
+    $upgradeInputs = Write-UpgradeInputs $Source $inputsFolder $PilotVersion $Reviewed
     $compilerOutput = & $compiler '--quiet-progress' "--output-dir=$Output" "-dPayloadPath=$Source" `
-        "-dPilotVersion=$PilotVersion" @CompilerOptions "$PSScriptRoot/windows_pilot.iss" 2>&1
+        "-dPilotVersion=$PilotVersion" @upgradeInputs @CompilerOptions "$PSScriptRoot/windows_pilot.iss" 2>&1
     $compilerOutput | Out-Host
     if ($LASTEXITCODE -ne 0) {
         $errorSummary = ($compilerOutput | Select-Object -Last 8) -join ' '
@@ -99,12 +119,16 @@ function Read-InstalledUninstaller {
     $entries[0]
 }
 
-function Assert-InstalledPayload($Source, $InstalledVersion) {
+function Assert-InstalledPayload($Source, $InstalledVersion, $UntrackedFiles = @{}) {
     $uninstaller = Read-InstalledUninstaller
     $installed = Get-PayloadHashes $installFolder
     foreach ($name in @(Get-ChildItem -LiteralPath $installFolder -File -Filter "$($uninstaller.BaseName).*")) {
         if ($name.Extension -notin '.exe', '.dat', '.msg') { throw "Unexpected installer metadata $($name.Name)." }
         $installed.Remove($name.Name)
+    }
+    foreach ($name in $UntrackedFiles.Keys) {
+        if ($installed[$name] -cne $UntrackedFiles[$name]) { throw "An untracked file changed: $name." }
+        $installed.Remove($name)
     }
     Assert-Payload (Get-PayloadHashes $Source) $installed
     $registration = Get-ItemProperty -LiteralPath $uninstallKey
@@ -124,16 +148,29 @@ function Get-InstallPaths {
     }
 }
 
-function Wait-PilotUninstall($Uninstaller) {
+function Get-RemainingInstallPaths($UntrackedFiles) {
+    Get-InstallPaths | Where-Object { $_ -ne $installFolder -or !$UntrackedFiles.Count }
+    if ($UntrackedFiles.Count -and (Test-Path -LiteralPath $installFolder)) {
+        $remaining = Get-PayloadHashes $installFolder
+        foreach ($name in $remaining.Keys) {
+            if (!$UntrackedFiles.Contains($name)) { Join-Path $installFolder $name }
+        }
+    }
+}
+
+function Wait-PilotUninstall($Uninstaller, $UntrackedFiles = @{}) {
     Invoke-PilotProcess $Uninstaller $silent
     # Inno may hand off to a temporary process when it uninstalls its own EXE.
     $timer = [Diagnostics.Stopwatch]::StartNew()
     while ($timer.Elapsed.TotalSeconds -lt 45) {
-        $remaining = @(Get-InstallPaths)
-        if (!$remaining.Count) { return }
+        $remaining = @(Get-RemainingInstallPaths $UntrackedFiles)
+        if (!$remaining.Count) {
+            if ($UntrackedFiles.Count) { Assert-UserFiles $installFolder $UntrackedFiles }
+            return
+        }
         Start-Sleep -Milliseconds 400
     }
-    $remaining = @(Get-InstallPaths)
+    $remaining = @(Get-RemainingInstallPaths $UntrackedFiles)
     if ($remaining.Count) { throw "Installer-owned paths survived uninstall: $($remaining -join ', ')." }
 }
 
@@ -183,7 +220,8 @@ if ($Stage -eq 'BuildSigned') {
     $backend = (Get-Command pwsh.exe).Source
     $callback = '-sartifactSigning=$q{0}$q -NoProfile -NonInteractive -File $q{1}$q $f' -f `
         $backend, "$PSScriptRoot/sign_windows_installer_file.ps1"
-    Build-PilotSetup $payload $installerOutput $Version @('-dSignPilot', $callback) | Out-Host
+    Build-PilotSetup $payload $installerOutput $Version @('-dSignPilot', $callback) (Get-ReviewedUpgrade $Version) | Out-Host
+    Copy-Item -LiteralPath (Join-Path $build "inputs/installer/DraftCompass-$Version-payload.json") -Destination $installerOutput
     return
 }
 
@@ -200,27 +238,62 @@ $original = Get-PayloadHashes $userFiles
 $setupArguments = $silent + @('/SP-')
 
 if ($Stage -eq 'CheckUnsignedUpgrade') {
+    Write-UpgradeInputs $payload (Join-Path $build 'release-check') $Version (Get-ReviewedUpgrade $Version) | Out-Null
     $fixture = Join-Path $build 'upgrade-fixture'
     Copy-Item -LiteralPath $payload -Destination $fixture -Recurse
     $fixtureFile = Join-Path $fixture 'upgrade-fixture.txt'
+    $removedFile = Join-Path $fixture 'obsolete-fixture.txt'
+    $addedFile = Join-Path $fixture 'new-fixture.txt'
     Set-Content -LiteralPath $fixtureFile 'first'
-    $first = Build-PilotSetup $fixture (Join-Path $build 'first') $Version @('--no-signing')
+    Set-Content -LiteralPath $removedFile 'obsolete'
+    $priorVersion = '1.0.0'
+    $upgradeVersion = '1.0.1'
+    $baseline = Join-Path $build 'baseline.json'
+    $reviewed = Join-Path $build 'upgrade.json'
+    @{ previous_version = $null; previous_paths = @(); remove = @() } |
+        ConvertTo-Json | Set-Content -LiteralPath $baseline
+    $first = Build-PilotSetup $fixture (Join-Path $build 'first') $priorVersion @('--no-signing') $baseline
     Add-TestDownloadMarker $first
     Invoke-PilotProcess $first $setupArguments
-    Assert-InstalledPayload $fixture $Version
+    Assert-InstalledPayload $fixture $priorVersion
     Assert-UserFiles $userFiles $original
 
-    $next = [version] $Version
-    $upgradeVersion = "$($next.Major).$($next.Minor).$($next.Build + 1)"
+    $untracked = Join-Path $installFolder 'personal notes.txt'
+    Set-Content -LiteralPath $untracked 'This file does not belong to the installer.'
+    $untrackedFiles = @{ (Split-Path -Leaf $untracked) = (Get-FileHash -LiteralPath $untracked).Hash }
+    $priorFiles = (Get-Content -LiteralPath (Join-Path $build "inputs/first/DraftCompass-$priorVersion-payload.json") -Raw | ConvertFrom-Json).paths
+    @{ previous_version = $priorVersion; previous_paths = $priorFiles; remove = @('obsolete-fixture.txt') } |
+        ConvertTo-Json | Set-Content -LiteralPath $reviewed
+    $installedRemoved = Join-Path $installFolder 'obsolete-fixture.txt'
+    $installedAdded = Join-Path $installFolder 'new-fixture.txt'
+    $installedReplaced = Join-Path $installFolder 'upgrade-fixture.txt'
+    Remove-Item -LiteralPath $removedFile
+    Set-Content -LiteralPath $addedFile 'added'
     Set-Content -LiteralPath $fixtureFile 'second'
-    $second = Build-PilotSetup $fixture (Join-Path $build 'second') $upgradeVersion @('--no-signing')
+    $second = Build-PilotSetup $fixture (Join-Path $build 'second') $upgradeVersion @('--no-signing') $reviewed
     Add-TestDownloadMarker $second
     Invoke-PilotProcess $second $setupArguments
-    Assert-InstalledPayload $fixture $upgradeVersion
+    Assert-InstalledPayload $fixture $upgradeVersion $untrackedFiles
+    if (Test-Path -LiteralPath $installedRemoved) { throw 'An omitted installer-owned file survived upgrade.' }
     Assert-UserFiles $userFiles $original
-    Wait-PilotUninstall (Read-InstalledUninstaller).FullName
+    Wait-PilotUninstall (Read-InstalledUninstaller).FullName $untrackedFiles
+
+    Invoke-PilotProcess $first $setupArguments
+    $interrupted = Build-PilotSetup $fixture (Join-Path $build 'interrupted') $upgradeVersion `
+        @('--no-signing', '-dInterruptUpgradeFixture') $reviewed
+    Invoke-PilotProcess $interrupted $setupArguments 73
+    if ((Test-Path -LiteralPath $installedRemoved) -or (Test-Path -LiteralPath $installedAdded) -or
+        (Get-Content -LiteralPath $installedReplaced) -cne 'first' -or
+        (Get-ItemProperty -LiteralPath $uninstallKey).DisplayVersion -cne $priorVersion) {
+        throw 'The interrupted installer did not leave the expected pre-copy state.'
+    }
     Assert-UserFiles $userFiles $original
-    Write-Output 'Unsigned fixture passed install, upgrade, uninstall, and external data checks.'
+    Wait-PilotUninstall (Read-InstalledUninstaller).FullName $untrackedFiles
+    Invoke-PilotProcess $second $setupArguments
+    Assert-InstalledPayload $fixture $upgradeVersion $untrackedFiles
+    Wait-PilotUninstall (Read-InstalledUninstaller).FullName $untrackedFiles
+    Assert-UserFiles $userFiles $original
+    Write-Output 'Unsigned fixture passed exact-file upgrade, interrupted setup recovery, and user-file preservation.'
     return
 }
 
