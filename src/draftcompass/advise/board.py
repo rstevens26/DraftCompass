@@ -112,7 +112,7 @@ def candidate(uid, players, adp, teams, scoring, next_pick):
         'adp_rank': rank, 'adp': point, 'ranking_status': 'ranked' if rank is not None else 'unranked',
         'ranking_reason': {'evidence_type': 'fact', 'text': f'Overall market rank {rank} by ADP.' if rank is not None else 'No ADP'},
         'availability_label': label,
-        'availability_evidence': {'evidence_type': 'judgment', 'text': 'Based on point ADP and your next pick.'} if label else None,
+        'availability_evidence': {'evidence_type': 'likelihood', 'text': 'Based on point ADP and your next pick.'} if label else None,
         'league_points': {'season': SCORING_SEASON, 'season_type': 'REG', 'coverage': coverage, 'points': points},
     }
     if history is not None:

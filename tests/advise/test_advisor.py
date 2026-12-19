@@ -82,7 +82,9 @@ def test_rank_filters_comparison_and_read_only(saved):
     dst = advise(*saved, position='DEF')['ranked'][0]
     assert dst['league_points']['coverage'] == 'partial' and dst['league_points']['points'] == '2'
     assert dst['availability_label'] == 'Likely gone'
-    assert set(dst['availability_evidence']) == {'evidence_type', 'text'}
+    assert dst['availability_evidence'] == {
+        'evidence_type': 'likelihood', 'text': 'Based on point ADP and your next pick.',
+    }
     assert all(row['availability_label'] in {'Likely gone', 'Toss-up', 'Likely there', None} for row in result['ranked'])
     assert (canonical_json(result) == canonical_json(advise(*saved, selected=uid(2))))
     filtered = advise(*saved, team='det', position='RB', selected=uid(4))

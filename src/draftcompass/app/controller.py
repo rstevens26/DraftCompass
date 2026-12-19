@@ -59,6 +59,15 @@ POSITION_NAMES = {
 }
 
 
+def next_pick_watchlist(players, next_pick):
+    if next_pick is None:
+        return []
+    matches = [player for player in players if player['availability_label'] in ('Toss-up', 'Likely there')]
+    matches.sort(key=lambda player: (Decimal(player['adp']), player['adp_rank']))
+    return [{key: player[key] for key in ('player_uid', 'name', 'position', 'adp', 'availability_label')}
+            for player in matches[:RANKED_LIMIT]]
+
+
 def correction_request(entry):
     if entry is None:
         return False, None
@@ -118,6 +127,7 @@ class DraftController:
             upcoming = result['next_owned_pick']
             on_clock = result['on_clock']
             result.update(display_slots=slots, player_matches=len(rows),
+                          watchlist=next_pick_watchlist(entry_pool, upcoming),
                           picks_before_turn=upcoming - on_clock['overall_pick'] - 1 if upcoming is not None else None)
             # Only the rendered candidate subset belongs in this audit. Phase D's
             # unranked pool is used by Other independently of the displayed list.
