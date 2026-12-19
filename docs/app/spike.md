@@ -75,6 +75,14 @@ Rob dispatches **Windows spike package** on `main` with **Request a signed ficti
 
 The signing job signs the payload first and uses the pinned Inno Setup compiler to sign Setup and its generated uninstaller. After it clears Azure CLI credentials, it verifies Setup's signature, tests silent install and uninstall, compares the installed files to the signed payload, and runs the installed headless self-test with outbound network access blocked. Test processes receive no GitHub OIDC request token or URL. The native upgrade check follows a second approved installer. [Installer plan](https://github.com/rstevens26/DraftCompass/issues/74)
 
+## Upgrade or recover an installation
+
+Keep your workspace and data packs outside the installation directory. To replace a 0.3.0 pilot or a version the new Setup does not explicitly support, uninstall DraftCompass from **Installed apps**, then run the new Setup. If an in-place update is interrupted, uninstall the registered version and run the new Setup again. The interrupted update can already have removed obsolete program files. Preserve your workspaces, packs, and personal files during recovery.
+
+Each installer after 0.3.0 needs `tools/windows-upgrades/<target-version>.json`. Use `previous_version: null`, `previous_paths: []`, and `remove: []` for a release that requires a clean reinstall. To support an in-place upgrade, copy the immediate prior managed release's version and paths from its signed installer artifact's `DraftCompass-<version>-payload.json` into `previous_version` and `previous_paths`. Set `remove` to the exact file paths that release shipped and the target drops. Commit the plan for review alongside the release version. Preserve the installer inventory with the release evidence before the workflow artifact expires.
+
+The Windows packaging check regenerates the removal list from both payloads and rejects a difference from the reviewed plan. Setup allows removals only for the specified prior version under the DraftCompass AppId and standard installation directory. The unsigned two-version fixture checks removed, replaced and added files, then forces an interruption after removals and checks clean-reinstall recovery. It compares an untracked app-folder file and external draft files byte for byte. [Upgrade plan and approval](https://github.com/rstevens26/DraftCompass/issues/76)
+
 ## Windows pilot results
 
 Record the installed application's results in Issue #48. The installer's CI evidence is in `INSTALLER-VERIFICATION.json`. [Windows pilot acceptance](https://github.com/rstevens26/DraftCompass/issues/48)
