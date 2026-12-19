@@ -4,6 +4,8 @@ DraftCompass opens on the Drafts page on Windows 11 x64. The page starts with th
 
 Use **Start sample practice** to try a fictional draft offline. The sample remains available in Drafts after you open your own workspace. **Resume sample practice** reopens your latest sample. **Start a new sample practice** asks for confirmation before creating a separate draft and preserves the earlier picks. Sample files live in `sample-practice` inside the DraftCompass local data directory.
 
+If damaged sample files prevent it from opening, close DraftCompass and rename the `sample-practice` folder to keep a backup. The next **Start sample practice** creates a new folder.
+
 The fictional practice league runs a 12-team, 18-round snake. Each team has 18 active roster spots, with one QB, two RB, two WR, one TE, two RB/WR/TE flex spots and one DST in the starting lineup. Sample scoring awards 0.04 points per passing yard, 0.1 per rushing or receiving yard, one per reception and one per defensive sack. The pack includes 220 ranked fictional players and one unranked prospect accessible through **Other player…**.
 
 To resume, choose a saved draft after its pinned pack is available. To start a draft, choose an imported league configuration, a data pack, and Practice or Live. The **Start draft** button creates the draft. Use **Drafts** on the board to return to the chooser. The board always uses the active draft's immutable configuration and exact pinned pack.

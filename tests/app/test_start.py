@@ -55,20 +55,25 @@ def test_opening_draft_uses_known_inputs_and_invalidates_previous_session(assets
         assert not bridge.board(opened['session'], {'team': None, 'position': None})['ok']
 
 
-def start_page(browser, assets, bridge):
+def start_page(browser, assets, bridge, *, pause_first_acknowledgment=False):
     template = (assets / 'desktop.html').read_text(encoding='utf-8')
     procedures = {method.__name__: method for method in bridge.methods()}
     page = browser.new_page(offline=True, viewport={'width': 960, 'height': 600})
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.expose_function('dispatchLocal', lambda packet: {'id': packet[2], 'response': procedures[packet[0]](*packet[1])})
-    page.evaluate('''() => {
+    page.evaluate('''pauseFirstAcknowledgment => {
         const transport = new EventTarget();
-        transport.postMessage = async (packet) => transport.dispatchEvent(
-          new MessageEvent('message', {data: await dispatchLocal(packet)}));
+        transport.postMessage = async (packet) => {
+          if (pauseFirstAcknowledgment && packet[0] === 'acknowledge') {
+            pauseFirstAcknowledgment = false;
+            await new Promise(resolve => { window.releaseInitialAcknowledgment = resolve; });
+          }
+          transport.dispatchEvent(new MessageEvent('message', {data: await dispatchLocal(packet)}));
+        };
         window.chrome ??= {};
         window.chrome.webview = transport;
-    }''')
+    }''', pause_first_acknowledgment)
     page.set_content(render_start_page(template, bridge.startup_id))
     page.evaluate('''() => chrome.webview.dispatchEvent(new MessageEvent('message', {data:{ready:true}}))''')
     return page, errors
@@ -203,10 +208,16 @@ def test_sample_can_be_played_offline_and_new_sample_requires_confirmation(asset
             assert not errors
             page.close()
         with closing(StartBridge(tmp_path / 'missing.sqlite', tmp_path / 'packs', sample=sample)) as bridge:
-            page, errors = start_page(browser, assets, bridge)
+            page, errors = start_page(browser, assets, bridge, pause_first_acknowledgment=True)
             page.get_by_role('button', name='Resume sample practice').press('Enter')
             expect(page.locator('#pick-number')).to_have_text('2')
-            page.get_by_role('button', name='Drafts', exact=True).press('Enter')
+            page.wait_for_function('typeof window.releaseInitialAcknowledgment === "function"')
+            expect(page.locator('#return-to-drafts')).to_be_hidden()
+            page.evaluate('() => window.releaseInitialAcknowledgment()')
+            home = page.get_by_role('button', name='Drafts', exact=True)
+            expect(home).to_be_enabled()
+            home.press('Enter')
+            expect(page.get_by_role('heading', name='Drafts')).to_be_focused()
             personal = tmp_path / 'personal.sqlite'
             copyfile(assets / 'demo-workspace.sqlite', personal)
             bridge.bind_picker(lambda: personal)
