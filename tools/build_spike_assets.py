@@ -101,9 +101,27 @@ def build_desktop_shell(pilot):
     <pre>python -m draftcompass.data build --manifest "C:\\DraftCompass-data\\selection.json"</pre>
   </details>
 </section>
-<main id="desktop-main">
-  <button id="return-to-drafts" class="control" type="button" hidden>Drafts</button>''', 1)
-    markup = markup.replace('Why consider</th>', 'Availability at your next pick</th>')
+<main id="desktop-main">''', 1)
+    markup = markup.replace('    <div class="header-meta"></div>', '''    <div class="header-actions">
+      <div class="header-meta"></div>
+      <button id="return-to-drafts" class="control" type="button" hidden>Drafts</button>
+    </div>''', 1)
+    markup = markup.replace('Why consider</th>', 'Next-pick outlook</th>')
+    markup = remove_between(markup, '            <div class="ranking-field">\n              <label for="ranking-model">',
+                            '          </div>\n        </div>\n        <div class="method-guide">')
+    markup = markup.replace('          <strong>How this ranking works</strong>\n          <p>Average draft position measures where managers usually select a player.</p>\n', '')
+    details_start = markup.index('      <section class="selection-detail"')
+    details_end = markup.index('      </section>', details_start) + len('      </section>\n')
+    details = markup[details_start:details_end]
+    markup = markup[:details_start] + markup[details_end:]
+    markup = markup.replace('        <div class="board-footer">', '        <div class="board-footer">\n' + details, 1)
+    markup = markup.replace('      <section class="roster"', '''      <section class="lookahead" aria-labelledby="lookahead" hidden>
+        <h2 id="lookahead"></h2>
+        <ul id="watchlist"></ul>
+        <p id="watchlist-empty" class="muted" hidden>No available ranked players fall in these ADP bands.</p>
+        <p class="muted"><small>Judgment based on point ADP.</small></p>
+      </section>
+      <section class="roster"''', 1)
     markup = markup.replace('Read-only preview</small>', 'Choose a player to review the pick.</small>')
     markup = markup.replace('DraftCompass · Read-only Windows preview', 'DraftCompass')
     markup = markup.replace('      </header>\n      <div class="player-board">', '''        <section class="pick-entry" aria-label="Pick entry">
@@ -118,7 +136,7 @@ def build_desktop_shell(pilot):
           <p id="entry-context" class="muted" role="status"></p>
           <button id="cancel-correction" class="control" type="button" hidden>Cancel correction</button>
           <p id="entry-result" class="muted" role="status"></p>
-          <ul id="entry-matches" role="listbox" aria-label="Matching players" hidden></ul>
+          <ul id="entry-matches" role="listbox" aria-label="Matching players" tabindex="-1" hidden></ul>
         </section>
       </header>
       <div class="player-board">''')
@@ -133,6 +151,7 @@ def build_desktop_shell(pilot):
     markup = markup.replace('</head>', '''<style>
 #draft-start { width: min(720px, calc(100% - 32px)); margin: 20px auto; }
 #draft-start[hidden], #desktop-main[hidden], #return-to-drafts[hidden] { display: none; }
+.header-actions { display: flex; gap: 10px; align-items: center; }
 #draft-start section, #draft-start form, #draft-start details { margin-block: 18px; }
 .start-actions, #new-draft { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 #new-draft h2 { flex-basis: 100%; }
@@ -149,8 +168,61 @@ def build_desktop_shell(pilot):
 #history-list { max-height: 260px; overflow: auto; }
 #history-list li { padding: 4px; }
 #history-list button { margin-left: 8px; }
+.ranking-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 340px; }
+.ranking-field select, main .control, .pick-entry select { border-color: #6c857a; }
+.control:focus-visible, .pick-entry select:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--green); outline-offset: 2px;
+}
+.board-footer { position: relative; gap: 5px 10px; }
+.board-footer .selection-detail { order: 1; flex: 1 0 100%; padding: 5px 0 0; border: 0; border-top: 1px solid var(--line); }
+.selection-detail h2 { font-size: 13px; }
+.selection-detail dl { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 2px; gap: 3px 12px; }
+.selection-detail dd { margin-top: 0; }
+.lookahead[hidden], .selection-detail[hidden] { display: none; }
+.board-notes:has(.lookahead[hidden]) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .pick-entry :disabled, #undo-pick:disabled, #history-list button:disabled, #other-entry:disabled, #clear-filters:disabled {
-  opacity: .55; cursor: default;
+  background: #e8eeea; color: var(--subtle); border-color: var(--line); cursor: default;
+}
+@media (max-width: 1100px) {
+  .header-inner { min-height: 44px; }
+  main { padding-top: 7px; }
+  #return-to-drafts { padding: 3px 10px; }
+  .turn { padding: 6px 12px; }
+  .turn-side h2 { font-size: 14px; margin-top: 1px; }
+  .on-clock { gap: 7px; }
+  .on-clock h1 { font-size: 20px; }
+  .on-clock .muted { font-size: 12px; }
+  .pick-number { width: 43px; height: 42px; font-size: 20px; }
+  .pick-number small { margin-bottom: 2px; font-size: 10px; }
+  .turn-stats { margin-top: 3px; }
+  .rankings-header { padding: 7px 12px 4px; }
+  .rankings-toolbar { align-items: end; }
+  .ranking-field { gap: 2px; }
+  .ranking-field select { min-height: 31px; padding: 4px 6px; }
+  .method-guide { margin-top: 4px; padding-top: 2px; }
+  .pick-entry { padding: 4px 0 0; }
+  .pick-entry .control { padding: 5px 8px; }
+  #entry-context:empty, #entry-result:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; }
+  .player-board { grid-template-columns: minmax(0, 1fr) minmax(185px, 27%); }
+  .rankings-table :is(th, td) { padding: 4px 8px; }
+  .rankings-table th:last-child { white-space: normal; }
+  .rankings-table .player { font-size: 13px; line-height: 1.25; }
+  .rankings-table td:nth-child(2) { width: 54%; font-size: 12px; line-height: 1.2; }
+  .rankings-table .preferred-tag { padding-block: 0; }
+  .rankings-table .empty-slot { height: 43px; }
+  .stats-panel { padding: 8px 10px; }
+  .board-footer { padding: 6px 12px; }
+  .board-footer .control { padding: 4px 9px; }
+  .board-footer .selection-detail { line-height: 1.25; }
+  .selection-detail dd { font-size: 12px; }
+}
+@media (max-width: 800px) {
+  .board-notes:has(.lookahead[hidden]) { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .player-board { grid-template-columns: minmax(0, 1fr); }
+  .ranking-controls { max-width: 100%; }
+  .selection-detail dl { grid-template-columns: minmax(0, 1fr); }
 }
 </style></head>''')
     markup = markup.replace('</main>', '''  <dialog id="pick-dialog" aria-labelledby="pick-dialog-title">

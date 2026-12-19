@@ -194,8 +194,8 @@ def full_draft(assets, tmp_path, league_config):
     return workspace, 'full-draft', pack
 
 
-def launch_board(browser, template, saved, messages):
-    page = browser.new_page(offline=True, viewport={'width': 960, 'height': 700})
+def launch_board(browser, template, saved, messages, *, width=960, height=700, scale=1):
+    page = browser.new_page(offline=True, viewport={'width': width, 'height': height}, device_scale_factor=scale)
     controller = DraftController(*saved)
     bridge = DraftBridge(controller)
     methods = {method.__name__: method for method in bridge.methods()}
@@ -218,6 +218,69 @@ def launch_board(browser, template, saved, messages):
     page.set_content(render_desktop(template, controller.session_id, initial))
     page.evaluate('''() => chrome.webview.dispatchEvent(new MessageEvent('message', {data:{ready:true}}))''')
     return page
+
+
+@pytest.mark.parametrize(('width', 'scale'), [(960, 1), (768, 1.25), (640, 1.5)])
+def test_compact_board_keeps_pick_actions_reachable(assets, full_draft, width, scale):
+    playwright = pytest.importorskip('playwright.sync_api')
+    template = (assets / 'desktop.html').read_text(encoding='utf-8')
+    messages = []
+    with playwright.sync_playwright() as runtime:
+        browser = runtime.chromium.launch(executable_path=os.environ.get('DRAFTCOMPASS_TEST_CHROMIUM'))
+        page = launch_board(browser, template, full_draft, messages, width=width, height=600, scale=scale)
+        page_errors = []
+        page.on('pageerror', lambda error: page_errors.append(str(error)))
+        expect = playwright.expect
+        rows = page.locator('.player-row')
+        search = page.get_by_role('combobox', name='Search players')
+        expect(search).to_be_enabled()
+        expect(page.locator('#ranking-position option[value="k"]')).to_have_count(0)
+        page.locator('#ranking-team').focus()
+        page.keyboard.press('Tab')
+        expect(page.locator('#ranking-position')).to_be_focused()
+        page.keyboard.press('Tab')
+        expect(search).to_be_focused()
+        page.keyboard.press('Tab')
+        expect(page.locator('#entry-facets summary')).to_be_focused()
+        page.keyboard.press('Tab')
+        expect(rows.first).to_be_focused()
+        page.keyboard.press('Enter')
+        confirm = page.get_by_role('button', name='Confirm Sample Runner A · pick 1')
+        expect(confirm).to_be_enabled()
+        expect(page.get_by_role('region', name='Pick analysis')).to_contain_text('Sample Runner B')
+        expect(page.get_by_role('region', name='Pick analysis')).to_contain_text('Cost of waiting')
+        watchlist = page.locator('#watchlist li')
+        expect(watchlist).to_have_count(5)
+        assert [item['adp'] for item in messages[-1]['watchlist']] == sorted(
+            (item['adp'] for item in messages[-1]['watchlist']), key=float)
+        assert all(any(label in text for label in ('Toss-up', 'Likely there')) and '%' not in text
+                   for text in watchlist.all_text_contents())
+        contrast = page.locator('#ranking-position').evaluate('''select => {
+          const style = getComputedStyle(select);
+          const luminance = color => color.match(/\\d+/g).slice(0, 3).map(Number)
+            .map(value => value / 255).map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+            .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+          return (luminance(style.backgroundColor) + 0.05) / (luminance(style.borderTopColor) + 0.05);
+        }''')
+        assert contrast >= 3
+        if width > 640:
+            geometry = page.evaluate('''() => {
+              const bounds = (selector) => document.querySelector(selector).getBoundingClientRect();
+                  const firstThree = Array.from(document.querySelectorAll('.player-row')).slice(0, 3);
+                  return { rows: firstThree.map(row => [row.getBoundingClientRect().top, row.getBoundingClientRect().bottom]),
+                tableHeader: bounds('.rankings-table thead').bottom, listBottom: bounds('.table-wrap').bottom,
+                analysisBottom: bounds('.selection-detail').bottom, confirmBottom: bounds('#confirm-pick').bottom,
+                entryBottom: bounds('#entry-query').bottom, viewport: innerHeight };
+            }''')
+            assert all(geometry['tableHeader'] - 1 <= top and bottom <= geometry['listBottom']
+                       for top, bottom in geometry['rows']), geometry
+            assert max(geometry['analysisBottom'], geometry['confirmBottom'], geometry['entryBottom']) <= geometry['viewport'], geometry
+        page.keyboard.press('Tab')
+        expect(page.get_by_role('button', name='Other player…')).to_be_focused()
+        page.keyboard.press('Tab')
+        expect(confirm).to_be_focused()
+        assert not page_errors
+        browser.close()
 
 
 def pick_record(page, playwright):
@@ -321,6 +384,8 @@ def test_full_traded_draft_keyboard_search_other_correction_undo_and_restart(ass
                                          for team in league_config['snake_order']}
             assert set(replay['available']) == starting - {player for _, player in expected.values()}
         playwright.expect(page.locator('#turn-state')).to_have_text('Draft complete')
+        playwright.expect(page.locator('.lookahead')).to_be_hidden()
+        assert messages[-1]['watchlist'] == []
         assert len(expected) == 216 and events(full_draft[0]) == 219 and not errors
         browser.close()
 

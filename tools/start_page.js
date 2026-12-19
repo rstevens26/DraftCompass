@@ -63,6 +63,7 @@ async function runStartAction(operation) {
 
 function showDraftStart() {
   desktopMain.hidden = true;
+  homeButton.hidden = true;
   startPage.hidden = false;
   element("#start-title").focus();
   runStartAction(async () => renderStartChoices(await startAction("drafts", bootstrap.startup)));
@@ -76,6 +77,7 @@ function openDraft(mode, id, pack, kind) {
     liveView = result.view;
     startPage.hidden = true;
     desktopMain.hidden = false;
+    homeButton.hidden = false;
     initializeBoard();
     await update(acknowledgeCurrent);
     query.focus();
@@ -85,7 +87,6 @@ function openDraft(mode, id, pack, kind) {
 if (bootstrap.startup) {
   desktopMain.hidden = true;
   startPage.hidden = false;
-  homeButton.hidden = false;
   syncStartControls();
   for (const [button, method] of [["#start-workspace", "choose_workspace"], ["#start-pack", "choose_pack"]]) {
     element(button).addEventListener("click", () => runStartAction(async () => {
@@ -107,6 +108,7 @@ if (bootstrap.startup) {
       session = liveView = null;
       desktopMain.hidden = true;
       startPage.hidden = false;
+      homeButton.hidden = true;
       text(".header-meta", "");
       renderStartChoices(result);
       element("#start-title").focus();

@@ -139,7 +139,7 @@ function renderHeader(data) {
   text("#next-owned-picks", data.next_owned_pick ?? "—");
   text("#picks-before-turn", data.picks_before_turn ?? "—");
   text("#drafted-count", data.pick_count);
-  text(".rankings-toolbar h2 + p", "Ranked by ADP · Availability based on point ADP");
+  text(".rankings-toolbar h2 + p", "Ranked by average draft position (ADP)");
   const owner = data.owner_roster;
   text("#roster-total", `${owner.players.length} of ${owner.active_slots} active`);
   rosterSlots(owner, data.eligible_positions);
@@ -201,7 +201,6 @@ function renderStats(data) {
   const player = selected();
   element("#stats-prompt").hidden = Boolean(player);
   element("#stats-content").hidden = !player;
-  element(".selection-detail").hidden = !player;
   if (!player) return;
   const stats = data.selected_stats;
   const totals = player.league_points;
@@ -209,12 +208,6 @@ function renderStats(data) {
   const coverage = totals.coverage === "no_games" ? "no games" : totals.coverage;
   text("#stats-player", player.name);
   text("#stats-context", `${totals.season} regular season · ${points} (${coverage})`);
-  const comparison = data.selection.comparison;
-  const label = document.createElement("dt");
-  const value = document.createElement("dd");
-  label.textContent = "ADP comparison";
-  value.textContent = comparison.text;
-  element("#pick-details").replaceChildren(label, value);
   const matched = stats?.state === "matched";
   element("#stats-table").hidden = !matched;
   element("#stats-message").hidden = matched;
@@ -235,6 +228,60 @@ function renderStats(data) {
     row.insertCell().textContent = game.toLocaleString("en-US");
     row.insertCell().textContent = season.toLocaleString("en-US");
     return row;
+  }));
+}
+
+function analysisLine(title, value, evidence) {
+  const line = document.createElement("div");
+  const label = document.createElement("dt");
+  const detail = document.createElement("dd");
+  label.textContent = title;
+  if (evidence) {
+    const tag = document.createElement("span");
+    tag.className = `evidence ${evidence.toLowerCase()}`;
+    tag.textContent = evidence;
+    detail.append(tag);
+  }
+  detail.append(value);
+  line.append(label, detail);
+  return line;
+}
+
+function renderAnalysis(data) {
+  const player = selected();
+  element(".selection-detail").hidden = !player;
+  if (!player) {
+    element("#pick-details").replaceChildren();
+    return;
+  }
+  const comparison = data.selection.comparison;
+  const details = [analysisLine("ADP comparison", comparison.text, comparison.evidence_type ? "Fact" : null)];
+  if (player.availability_label !== null) {
+    details.push(analysisLine("Cost of waiting", `${player.availability_label} at pick ${data.next_owned_pick} based on point ADP.`, "Judgment"));
+  }
+  const points = player.league_points;
+  if (points.points !== null) {
+    details.push(analysisLine("League scoring", `${points.points} points in ${points.season} (${points.coverage} coverage).`, "Fact"));
+  }
+  element("#pick-details").replaceChildren(...details);
+}
+
+function renderWatchlist(data) {
+  const list = element("#watchlist");
+  element(".lookahead").hidden = data.next_owned_pick === null;
+  text("#lookahead", data.next_owned_pick === null ? "" : `Who may be there at pick ${data.next_owned_pick}`);
+  element("#watchlist-empty").hidden = Boolean(data.watchlist.length);
+  list.replaceChildren(...data.watchlist.map((player) => {
+    const item = document.createElement("li");
+    const name = document.createElement("strong");
+    const context = document.createElement("span");
+    const outlook = document.createElement("span");
+    name.textContent = player.name;
+    outlook.className = `availability ${player.availability_label === "Toss-up" ? "toss" : "there"}`;
+    outlook.textContent = player.availability_label;
+    context.append(`${player.position} · ADP ${player.adp} · `, outlook);
+    item.append(name, context);
+    return item;
   }));
 }
 
@@ -261,6 +308,8 @@ function paint(next, focusUid) {
   renderHeader(data);
   renderRows(data, focusUid);
   renderStats(data);
+  renderAnalysis(data);
+  renderWatchlist(data);
   renderHistory(data);
   text("#selected-player", selected() ? `Selected: ${selected().name}` : "Select a player");
   reflectConfirm();
@@ -428,6 +477,9 @@ function selectEntry(item) {
 
 query.addEventListener("focus", refreshSearch);
 query.addEventListener("input", refreshSearch);
+element(".pick-entry").addEventListener("focusout", (event) => {
+  if (!event.currentTarget.contains(event.relatedTarget)) hideMatches();
+});
 searchTeam.addEventListener("change", refreshSearch);
 searchPosition.addEventListener("change", refreshSearch);
 query.addEventListener("keydown", (event) => {
@@ -441,6 +493,9 @@ query.addEventListener("keydown", (event) => {
     if (matches.hidden) refreshSearch();
     else setMatch(activeMatch + (event.key === "ArrowDown" ? 1 : -1));
   }
+});
+matches.addEventListener("mousedown", (event) => {
+  if (event.target.closest("[role=option]")) event.preventDefault();
 });
 matches.addEventListener("click", (event) => selectEntry(event.target.closest("[role=option]")));
 otherEntry.addEventListener("click", () => { query.focus(); refreshSearch(); });

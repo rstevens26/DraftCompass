@@ -10,7 +10,7 @@ The direct CLI entry still opens the exact workspace, draft ID and pinned pack p
 .\DraftCompass.exe --workspace 'C:\DraftCompass-local\workspace.sqlite' --draft 'your-draft-id' --pack 'C:\DraftCompass-local\datapack.sqlite'
 ```
 
-The board shows all available ranked players when both filters are clear and five slots when a filter is active. It keeps the snapshot rank and marks the five recommendations where available. Select a player to see the scoring panel and open the confirmation dialog. Only the final Record pick button submits an anchored draft event. The next board replays the saved journal.
+The board shows all available ranked players when both filters are clear and five slots when a filter is active. It keeps the snapshot rank and marks the five recommendations where available. Select a player to see their stats and the pick analysis next to the confirmation controls. The watchlist shows up to five available ranked players with a Toss-up or Likely there outlook for your next owned pick, ordered by ADP. It disappears when you have no later pick. Only the final Record pick button submits an anchored draft event. The next board replays the saved journal.
 
 The pick-entry search uses the on-clock team's available pool. Its search facets are independent of the ranked list filters. **Other player…** reaches the same search, including unranked players and players whose team is unknown. Use **Undo last pick** or **Correct** in pick history to review the exact event and confirm a correction. The journal remains append-only. A restarted app replays the same draft.
 
