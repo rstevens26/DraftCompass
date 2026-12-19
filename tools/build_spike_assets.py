@@ -2,10 +2,12 @@
 
 import argparse
 from contextlib import closing
+import json
 from pathlib import Path
 import sqlite3
 
 from draftcompass.data.inputs import availability_digest
+from draftcompass.app.sample import SAMPLE_LEAGUE_ID
 from draftcompass.data.mapping import PLAYER_STATS, TEAM_STATS
 from draftcompass.data.pack import canonical_digest, initialize_schema
 from draftcompass.data.registry import TEAMS
@@ -72,6 +74,20 @@ def build_desktop_shell(pilot):
     markup = pilot.split(PAYLOAD, 1)[0]
     markup = markup.replace('<main>', '''<section id="draft-start" hidden aria-labelledby="start-title">
   <h1 id="start-title" tabindex="-1">Drafts</h1>
+  <section id="start-sample" aria-labelledby="sample-title" hidden>
+    <h2 id="sample-title">Sample practice</h2>
+    <p>Try a fictional draft. Your league files stay separate.</p>
+    <div class="start-actions">
+      <button id="resume-sample" class="control primary" type="button">Start sample practice</button>
+      <button id="new-sample" class="control" type="button" hidden>Start a new sample practice</button>
+    </div>
+    <dialog id="sample-dialog" aria-labelledby="sample-dialog-title">
+      <h2 id="sample-dialog-title">Start a new sample practice?</h2>
+      <p>Your previous sample draft and its picks will be kept.</p>
+      <button id="cancel-new-sample" class="control" type="button" autofocus>Cancel</button>
+      <button id="confirm-new-sample" class="control primary" type="button">Start new sample</button>
+    </dialog>
+  </section>
   <div class="start-actions">
     <button id="start-workspace" class="control" type="button">Open workspace…</button>
     <button id="start-pack" class="control" type="button">Choose data pack…</button>
@@ -154,6 +170,8 @@ def build_desktop_shell(pilot):
 .header-actions { display: flex; gap: 10px; align-items: center; }
 #draft-start section, #draft-start form, #draft-start details { margin-block: 18px; }
 .start-actions, #new-draft { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+#start-sample .start-actions { margin-top: 8px; }
+#sample-dialog p { margin: 6px 0 12px; }
 #new-draft h2 { flex-basis: 100%; }
 #draft-start pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 #start-drafts { padding-left: 20px; }
@@ -238,13 +256,15 @@ def build_desktop_shell(pilot):
     return markup + PAYLOAD + '\n<script>\n' + behavior + '\n' + startup + '\n</script>\n</body>\n</html>\n'
 
 
-def synthetic_pack(path):
-    sample = [
-        ('Sample Runner A', 'RB', 'DET', '1.1'), ('Sample Runner B', 'RB', 'ATL', '2.0'),
-        ('Sample Receiver A', 'WR', 'LAR', '3.4'), ('Sample Receiver B', 'WR', 'CIN', '4.5'),
-        ('Sample Receiver C', 'WR', 'SEA', '5.6'), ('Sample Passer', 'QB', 'KC', '6.7'),
-        ('Sample Tight End', 'TE', 'CHI', '8.9'), ('Sample Defense', 'DST', 'DEN', '10.3'),
-    ]
+def synthetic_pack(path, sample=None):
+    practice = sample is not None
+    if sample is None:
+        sample = [
+            ('Sample Runner A', 'RB', 'DET', '1.1'), ('Sample Runner B', 'RB', 'ATL', '2.0'),
+            ('Sample Receiver A', 'WR', 'LAR', '3.4'), ('Sample Receiver B', 'WR', 'CIN', '4.5'),
+            ('Sample Receiver C', 'WR', 'SEA', '5.6'), ('Sample Passer', 'QB', 'KC', '6.7'),
+            ('Sample Tight End', 'TE', 'CHI', '8.9'), ('Sample Defense', 'DST', 'DEN', '10.3'),
+        ]
     with closing(sqlite3.connect(path)) as conn:
         initialize_schema(conn)
         conn.executemany('INSERT INTO nfl_team VALUES (?, ?)', sorted(TEAMS.items()))
@@ -265,16 +285,49 @@ def synthetic_pack(path):
             uid = f'demo-{rank}'
             defense = position == 'DST'
             conn.execute('INSERT INTO player VALUES (?, ?, ?, ?, NULL, NULL, ?)', (uid, 'team_defense' if defense else 'player', name, position, team if defense else None))
-            conn.execute("INSERT INTO adp_entry VALUES ('demo-adp', ?, ?, ?, NULL, NULL, NULL, NULL, NULL, ?, ?, ?)", (uid, rank, adp, name, team, position))
-            if rank != 7:
-                metric = {'RB': 'rush_yd', 'WR': 'rec_yd', 'QB': 'pass_yd', 'DST': 'def_sack'}[position]
-                conn.executemany("INSERT INTO player_game_stat VALUES ('demo-stats', ?, ?, 2025, 'REG', ?, ?, 'DAL', ?, ?)", (
-                    (uid, f'demo-week-{week}', week, team, metric, str((100 if not defense else 4) - rank + week))
-                    for week in (16, 18)
-                ))
+            if adp is not None:
+                conn.execute("INSERT INTO adp_entry VALUES ('demo-adp', ?, ?, ?, NULL, NULL, NULL, NULL, NULL, ?, ?, ?)", (uid, rank, adp, name, team, position))
+            if (rank != 7 or practice) and adp is not None:
+                metric = {'RB': 'rush_yd', 'WR': 'rec_yd', 'QB': 'pass_yd', 'TE': 'rec_yd', 'DST': 'def_sack'}[position]
+                for week in (16, 18):
+                    total = max(0, (100 if not defense else 4) - rank % 100 + week)
+                    stats = {metric: total}
+                    if practice and position in ('RB', 'WR', 'TE'):
+                        stats['rec'] = rank % 8
+                        stats.setdefault('rec_yd', rank % 35)
+                    conn.executemany("INSERT INTO player_game_stat VALUES ('demo-stats', ?, ?, 2025, 'REG', ?, ?, 'DAL', ?, ?)", (
+                        (uid, f'demo-week-{week}', week, team, stat, str(value)) for stat, value in stats.items()
+                    ))
         digest = canonical_digest(conn)
         conn.execute("INSERT INTO data_pack VALUES (?, ?, '1', 'demo', ?)", (f'dp-{digest[:12]}', digest, STAMP))
         conn.commit()
+
+
+def build_sample_practice(output):
+    teams = sorted(TEAMS)
+    defenses = iter(teams)
+    positions = ('RB', 'WR', 'RB', 'WR', 'QB', 'TE', 'WR', 'RB', 'DST', 'WR')
+    sample = []
+    for index in range(220):
+        position = positions[index % len(positions)]
+        team = next(defenses) if position == 'DST' else teams[index % len(teams)]
+        sample.append((f'Sample {position} {index + 1:03}', position, team, str(index + 1)))
+    sample.append(('Sample Prospect', 'WR', None, None))
+    synthetic_pack(output / 'sample-practice-pack.sqlite', sample)
+    order = [f'{index:02}' for index in range(1, 13)]
+    slots = {'QB': (1, 1), 'RB': (2, 4), 'WR': (2, 4), 'TE': (1, 3), 'DST': (1, 1)}
+    scoring = {'pass_yd': ('0.04', ['QB']), 'rush_yd': ('0.1', ['RB']), 'rec_yd': ('0.1', ['RB', 'TE', 'WR']),
+               'rec': ('1', ['RB', 'TE', 'WR']), 'def_sack': ('1', ['DST'])}
+    config = {
+        'league_id': SAMPLE_LEAGUE_ID, 'league_name': 'Sample practice', 'season': 2026,
+        'rounds': 18, 'active_roster_size': 18, 'ir_slots': 0, 'starter_total': 9, 'offense_starter_total': 8,
+        'draft_positions': list(slots), 'snake_order': order,
+        'teams': [{'team_id': team, 'name': f'Sample Team {team}', 'is_me': team == '01'} for team in order],
+        'lineup': [{'position': code, 'min': minimum, 'max': maximum} for code, (minimum, maximum) in slots.items()],
+        'scoring_rules': [{'rule_id': code, 'stat_code': code, 'rule_type': 'per_unit',
+                           'params': {'points': factor}, 'positions': eligible} for code, (factor, eligible) in scoring.items()],
+    }
+    (output / 'sample-practice-config.json').write_text(json.dumps(config, indent=2) + '\n', encoding='utf-8')
 
 
 def build_assets(output):
@@ -295,6 +348,7 @@ def build_assets(output):
         'lineup': [{'position': position, 'min': 1 if position == 'DST' else 0, 'max': 1 if position == 'DST' else 4} for position in POSITIONS],
     })
     new_draft(workspace, config['version_id'], pack, kind='practice', draft_id='demo')
+    build_sample_practice(output)
 
 
 if __name__ == '__main__':
