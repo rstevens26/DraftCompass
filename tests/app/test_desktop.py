@@ -248,7 +248,12 @@ def test_compact_board_keeps_pick_actions_reachable(assets, full_draft, width, s
         confirm = page.get_by_role('button', name='Confirm Sample Runner A · pick 1')
         expect(confirm).to_be_enabled()
         expect(page.get_by_role('region', name='Pick analysis')).to_contain_text('Sample Runner B')
-        expect(page.get_by_role('region', name='Pick analysis')).to_contain_text('Cost of waiting')
+        cost = page.locator('#pick-details > div').filter(has_text='Cost of waiting')
+        expect(cost.locator('.evidence')).to_have_text('Likelihood')
+        expect(cost).to_contain_text('Likely gone')
+        selection = messages[-1]['selection']['player']
+        assert selection['availability_evidence']['evidence_type'] == 'likelihood'
+        assert canonical_json(messages[-1]) in displays(full_draft[0]).values()
         watchlist = page.locator('#watchlist li')
         expect(watchlist).to_have_count(5)
         assert [item['adp'] for item in messages[-1]['watchlist']] == sorted(

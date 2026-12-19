@@ -238,8 +238,8 @@ function analysisLine(title, value, evidence) {
   label.textContent = title;
   if (evidence) {
     const tag = document.createElement("span");
-    tag.className = `evidence ${evidence.toLowerCase()}`;
-    tag.textContent = evidence;
+    tag.className = `evidence ${evidence}`;
+    tag.textContent = evidence[0].toUpperCase() + evidence.slice(1);
     detail.append(tag);
   }
   detail.append(value);
@@ -255,13 +255,14 @@ function renderAnalysis(data) {
     return;
   }
   const comparison = data.selection.comparison;
-  const details = [analysisLine("ADP comparison", comparison.text, comparison.evidence_type ? "Fact" : null)];
-  if (player.availability_label !== null) {
-    details.push(analysisLine("Cost of waiting", `${player.availability_label} at pick ${data.next_owned_pick} based on point ADP.`, "Judgment"));
+  const details = [analysisLine("ADP comparison", comparison.text, comparison.evidence_type)];
+  if (player.availability_evidence) {
+    details.push(analysisLine("Cost of waiting", `${player.availability_label} at pick ${data.next_owned_pick} based on point ADP.`,
+      player.availability_evidence.evidence_type));
   }
   const points = player.league_points;
   if (points.points !== null) {
-    details.push(analysisLine("League scoring", `${points.points} points in ${points.season} (${points.coverage} coverage).`, "Fact"));
+    details.push(analysisLine("League scoring", `${points.points} points in ${points.season} (${points.coverage} coverage).`, "fact"));
   }
   element("#pick-details").replaceChildren(...details);
 }

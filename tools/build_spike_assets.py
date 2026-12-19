@@ -119,7 +119,7 @@ def build_desktop_shell(pilot):
         <h2 id="lookahead"></h2>
         <ul id="watchlist"></ul>
         <p id="watchlist-empty" class="muted" hidden>No available ranked players fall in these ADP bands.</p>
-        <p class="muted"><small>Judgment based on point ADP.</small></p>
+        <p class="muted"><small>Outlook based on point ADP.</small></p>
       </section>
       <section class="roster"''', 1)
     markup = markup.replace('Read-only preview</small>', 'Choose a player to review the pick.</small>')
@@ -178,6 +178,7 @@ def build_desktop_shell(pilot):
 .selection-detail h2 { font-size: 13px; }
 .selection-detail dl { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 2px; gap: 3px 12px; }
 .selection-detail dd { margin-top: 0; }
+.evidence.likelihood { background: #f7ede3; color: #77411d; }
 .lookahead[hidden], .selection-detail[hidden] { display: none; }
 .board-notes:has(.lookahead[hidden]) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .pick-entry :disabled, #undo-pick:disabled, #history-list button:disabled, #other-entry:disabled, #clear-filters:disabled {
