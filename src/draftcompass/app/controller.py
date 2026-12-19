@@ -250,7 +250,9 @@ class DraftBridge:
 
     def _run(self, action, *args):
         try:
-            return {'ok': True, 'value': action(*args)}
+            if self._controller is None:
+                raise InvalidRequest('Open a draft first.')
+            return {'ok': True, 'value': action(self._controller, *args)}
         except (RejectedDisplay, RejectedPick) as error:
             messages = {
                 'stale': 'The board changed. Check the pick and confirm again.',
@@ -264,19 +266,19 @@ class DraftBridge:
             return {'ok': False, 'code': 'draft_error', 'message': 'Draft data could not be loaded. Check the workspace and pinned pack.'}
 
     def board(self, session_id=None, filters=None, selected_uid=None, entry=None):
-        return self._run(self._controller.board, session_id, filters, selected_uid, entry)
+        return self._run(DraftController.board, session_id, filters, selected_uid, entry)
 
     def acknowledge(self, session_id=None, display_id=None):
-        return self._run(self._controller.acknowledge, session_id, display_id)
+        return self._run(DraftController.acknowledge, session_id, display_id)
 
     def confirm(self, session_id=None, display_id=None, submission_id=None, expected_seq=None, pick=None, team=None, player=None):
-        return self._run(self._controller.confirm, session_id, display_id, submission_id, expected_seq, pick, team, player)
+        return self._run(DraftController.confirm, session_id, display_id, submission_id, expected_seq, pick, team, player)
 
     def search(self, session_id=None, display_id=None, query=None, facets=None, target=None):
-        return self._run(self._controller.search, session_id, display_id, query, facets, target)
+        return self._run(DraftController.search, session_id, display_id, query, facets, target)
 
     def undo(self, session_id=None, display_id=None, submission_id=None, expected_seq=None, pick=None, team=None, target=None):
-        return self._run(self._controller.undo, session_id, display_id, submission_id, expected_seq, pick, team, target)
+        return self._run(DraftController.undo, session_id, display_id, submission_id, expected_seq, pick, team, target)
 
     def correct(self, session_id=None, display_id=None, submission_id=None, expected_seq=None, pick=None, team=None, player=None, target=None):
-        return self._run(self._controller.correct, session_id, display_id, submission_id, expected_seq, pick, team, player, target)
+        return self._run(DraftController.correct, session_id, display_id, submission_id, expected_seq, pick, team, player, target)

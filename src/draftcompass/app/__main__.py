@@ -1,6 +1,7 @@
 """Launch the Windows prototype or run its headless package check."""
 
 import argparse
+from contextlib import closing
 import ctypes
 from importlib.metadata import version
 import json
@@ -10,7 +11,7 @@ import sqlite3
 import sys
 from time import perf_counter
 
-from draftcompass.app.board import DISABLED_CONFIRM, load_board, render_board, render_desktop
+from draftcompass.app.board import DISABLED_CONFIRM, load_board, render_board, render_desktop, render_start_page
 from draftcompass.data.inputs import DataError, sha256
 
 
@@ -29,8 +30,11 @@ def self_test(assets, template):
 
     controller = DraftController(workspace, 'demo', pack)
     view = controller.board(controller.session_id, {'team': None, 'position': None})
-    desktop = render_desktop((assets / 'desktop.html').read_text(encoding='utf-8'), controller.session_id, view)
-    if len(view['board']['display_slots']) != 8 or DISABLED_CONFIRM not in desktop or '<a ' in desktop:
+    desktop_template = (assets / 'desktop.html').read_text(encoding='utf-8')
+    desktop = render_desktop(desktop_template, controller.session_id, view)
+    start_page = render_start_page(desktop_template, 'headless')
+    if (len(view['board']['display_slots']) != 8 or DISABLED_CONFIRM not in desktop or
+            'id="draft-start"' not in start_page or '<a ' in desktop):
         raise DataError('The packaged interactive board is invalid.')
     if data['players'][0]['stats']['state'] != 'matched' or original != [sha256(path.read_bytes()) for path in (pack, workspace)]:
         raise DataError('The demo stats are missing or its files changed during the read.')
@@ -91,10 +95,16 @@ def main(argv=None):
                 controller = DraftController(local_workspace, args.draft, args.pack)
                 view = controller.board(controller.session_id, {'team': None, 'position': None})
                 show_window(render_desktop(desktop_template, controller.session_id, view), DraftBridge(controller))
-        else:
+        elif args.smoke or all(explicit):
             paths = explicit if all(explicit) else (assets / 'demo-workspace.sqlite', 'demo', assets / 'demo-pack.sqlite')
             data = load_board(*paths)
             show_window(render_board(template, data))
+        else:
+            from draftcompass.app.start import StartBridge
+
+            desktop_template = (assets / 'desktop.html').read_text(encoding='utf-8')
+            with closing(StartBridge()) as bridge:
+                show_window(render_start_page(desktop_template, bridge.startup_id), bridge, bind_picker=bridge.bind_picker)
     except (DataError, OSError, sqlite3.Error, UnicodeError) as exc:
         report_error(exc, visible=not args.self_test)
         return 1

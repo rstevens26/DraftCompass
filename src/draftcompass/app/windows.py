@@ -29,7 +29,7 @@ def parse_web_message(raw, allowed):
     return None
 
 
-def show_window(html, bridge=None):
+def show_window(html, bridge=None, *, bind_picker=None):
     if platform.system() != 'Windows' or platform.machine().upper() not in ('AMD64', 'X86_64'):
         raise DataError('This desktop prototype requires Windows 11 x64.')
     with NamedTemporaryFile(mode='w', encoding='utf-8', prefix='DraftCompass-startup-',
@@ -42,7 +42,7 @@ def show_window(html, bridge=None):
         LOG.setLevel(logging.INFO)
         root_log.addHandler(handler)
         try:
-            _open_window(html, bridge)
+            _open_window(html, bridge, bind_picker)
         except Exception as exc:
             LOG.exception('DraftCompass window startup failed')
             raise DataError(f'DraftCompass could not open its Windows window. See the startup log at {log.name}.') from exc
@@ -52,7 +52,7 @@ def show_window(html, bridge=None):
             handler.close()
 
 
-def _open_window(html, bridge):
+def _open_window(html, bridge, bind_picker):
     LOG.info('Importing pywebview')
     import webview
     from webview.guilib import initialize
@@ -73,6 +73,7 @@ def _open_window(html, bridge):
     methods = {method.__name__: method for method in bridge.methods()} if bridge else {}
     allowed = {name: len(signature(method).parameters) for name, method in methods.items()}
     startup = {'ready': False, 'failure': None}
+    executor = ThreadPoolExecutor(max_workers=1) if methods else None
 
     def protect_window():
         # before_show runs synchronously on the UI thread, before WebView2 dispatches
@@ -85,7 +86,20 @@ def _open_window(html, bridge):
         timer.Interval = 15000
         initial_navigation = None
         stage = 'WebView2 initialization'
-        executor = ThreadPoolExecutor(max_workers=1) if methods else None
+
+        if bind_picker:
+            def pick_file():
+                choices = []
+
+                def choose():
+                    paths = window.create_file_dialog(webview.FileDialog.OPEN, file_types=('SQLite files (*.sqlite;*.db)',))
+                    if paths:
+                        choices.append(paths[0])
+
+                form.Invoke(Action(choose))
+                return choices[0] if choices else None
+
+            bind_picker(pick_file)
 
         def fail(reason):
             timer.Stop()
@@ -166,15 +180,17 @@ def _open_window(html, bridge):
         def cleanup(*_):
             timer.Stop()
             timer.Dispose()
-            if executor:
-                executor.shutdown(wait=False, cancel_futures=True)
 
         form.FormClosed += cleanup
         timer.Start()
 
     window.events.before_show += protect_window
     LOG.info('Starting the Windows message loop')
-    webview.start(gui='edgechromium', http_server=False)
+    try:
+        webview.start(gui='edgechromium', http_server=False)
+    finally:
+        if executor:
+            executor.shutdown(wait=True, cancel_futures=True)
     if startup['failure']:
         raise DataError(startup['failure'])
     if not startup['ready']:
