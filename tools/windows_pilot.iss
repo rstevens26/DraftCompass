@@ -56,7 +56,7 @@ begin
     RaiseException('Setup refused an unexpected upgrade path: ' + Path);
 end;
 
-procedure CheckOwnedFile(RelativePath: String);
+procedure CheckOwnedPath(RelativePath: String; IsDirectory: Boolean);
 var
   CurrentPath, ParentPath, Segment: String;
   Separator: Integer;
@@ -80,7 +80,12 @@ begin
     Delete(RelativePath, 1, Separator);
     Separator := Pos('\', RelativePath);
   end;
-  CheckPath(CurrentPath + '\' + RelativePath, False);
+  CheckPath(CurrentPath + '\' + RelativePath, IsDirectory);
+end;
+
+procedure CheckOwnedFile(RelativePath: String);
+begin
+  CheckOwnedPath(RelativePath, False);
 end;
 
 #include UpgradePathChecks
@@ -119,6 +124,13 @@ begin
   Result := ApprovedUpgrade;
   if Result then
     CheckOwnedFile(RelativePath);
+end;
+
+function RemoveEmptyDirectory(RelativePath: String): Boolean;
+begin
+  Result := ApprovedUpgrade;
+  if Result then
+    CheckOwnedPath(RelativePath, True);
 end;
 
 procedure VerifyOwnedFileRemoved(RelativePath: String);

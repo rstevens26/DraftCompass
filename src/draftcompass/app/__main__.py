@@ -3,7 +3,6 @@
 import argparse
 from contextlib import closing
 import ctypes
-from importlib.metadata import version
 import json
 from pathlib import Path
 import re
@@ -13,6 +12,7 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 
 from draftcompass.app.board import DISABLED_CONFIRM, load_board, render_board, render_desktop, render_start_page
+from draftcompass.app.version import app_version
 from draftcompass.data.inputs import DataError, data_directory, sha256
 
 
@@ -50,7 +50,7 @@ def self_test(assets, template):
     if data['players'][0]['stats']['state'] != 'matched' or original != [sha256(path.read_bytes()) for path in (pack, workspace)]:
         raise DataError('The demo stats are missing or its files changed during the read.')
     return {
-        'version': version('draftcompass'),
+        'version': app_version(),
         'status': 'passed', 'mode': 'headless', 'visible_window': False,
         'pick': data['pick']['number'], 'rows': len(data['players']), 'read_only': True, 'desktop_board_checked': True,
         'board_preparation_ms': round((perf_counter() - started) * 1000),
