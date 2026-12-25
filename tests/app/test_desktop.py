@@ -209,7 +209,13 @@ def launch_board(browser, template, saved, messages, *, width=960, height=700, s
     page.expose_function('dispatchLocal', dispatch)
     page.evaluate('''() => {
         const transport = new EventTarget();
-        transport.postMessage = async (packet) => transport.dispatchEvent(new MessageEvent('message', {data: await dispatchLocal(packet)}));
+        transport.postMessage = async (packet) => {
+          const data = await dispatchLocal(packet);
+          if (packet[0] === "timing" && packet[1][1].stage === "ready" && data.response.ok) {
+            document.body.dataset.readySeq = packet[1][1].seq;
+          }
+          transport.dispatchEvent(new MessageEvent("message", {data}));
+        };
         window.chrome ??= {};
         window.chrome.webview = transport;
     }''')
@@ -376,7 +382,7 @@ def test_full_traded_draft_keyboard_search_other_correction_undo_and_restart(ass
                 playoff = page.locator('#pick-history summary')
                 playoff.press('Enter')
             if pick == 108:
-                page.wait_for_function("!busy && acknowledged && pending.size === 0")
+                playwright.expect(page.locator('body')).to_have_attribute('data-ready-seq', '111')
                 frame = canonical_json(messages[-1])
                 page.close()
                 page = launch_board(browser, template, full_draft, messages)
@@ -396,7 +402,7 @@ def test_full_traded_draft_keyboard_search_other_correction_undo_and_restart(ass
         assert len(expected) == 216 and events(full_draft[0]) == 219 and not errors
         expect_ready = page.locator('#player-rows')
         playwright.expect(expect_ready).to_have_attribute('aria-busy', 'false')
-        page.wait_for_function('pending.size === 0')
+        playwright.expect(page.locator('body')).to_have_attribute('data-ready-seq', '219')
         log, = (tmp_path / 'app-data' / 'timing').glob('*.jsonl')
         samples = [json.loads(line) for line in log.read_text().splitlines()]
         opens = [r for r in samples if r['kind'] == 'open']
