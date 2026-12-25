@@ -376,6 +376,7 @@ def test_full_traded_draft_keyboard_search_other_correction_undo_and_restart(ass
                 playoff = page.locator('#pick-history summary')
                 playoff.press('Enter')
             if pick == 108:
+                page.wait_for_function("!busy && acknowledged && pending.size === 0")
                 frame = canonical_json(messages[-1])
                 page.close()
                 page = launch_board(browser, template, full_draft, messages)
