@@ -8,6 +8,7 @@ import sqlite3
 
 from draftcompass.data.inputs import availability_digest
 from draftcompass.app.sample import SAMPLE_LEAGUE_ID
+from draftcompass.app.version import app_version
 from draftcompass.data.mapping import PLAYER_STATS, TEAM_STATS
 from draftcompass.data.pack import canonical_digest, initialize_schema
 from draftcompass.data.registry import TEAMS
@@ -333,6 +334,7 @@ def build_sample_practice(output):
 
 def build_assets(output):
     output.mkdir(parents=True, exist_ok=False)
+    (output / 'version.txt').write_text(app_version(), encoding='ascii')
     shell = build_shell((ROOT / 'design/pick-01.html').read_text(encoding='utf-8'))
     if shell.count(PAYLOAD) != 1 or '<a ' in shell or 'recordedRank' in shell or 'Phins Up' in shell:
         raise ValueError('The mockup changed. Recheck the packaged shell before shipping it.')

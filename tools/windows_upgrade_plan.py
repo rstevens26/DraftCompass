@@ -1,4 +1,4 @@
-"""Generate exact Inno Setup file removals from reviewed Windows payload paths."""
+"""Generate exact file removals and empty-directory cleanup for Inno Setup."""
 
 import argparse
 import json
@@ -7,6 +7,7 @@ import re
 
 
 LEGACY_VERSION = '0.3.0'
+LEFTOVER_METADATA = r'_internal\draftcompass-0.4.0.dist-info'
 COMPONENT = re.compile(r'[A-Za-z0-9_+(). @-]+')
 RESERVED = re.compile(r'CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]')
 VERSION = re.compile(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)')
@@ -42,17 +43,31 @@ def payload_paths(directory):
     return sorted(paths, key=str.lower)
 
 
+def parent_directories(files):
+    directories = {}
+    for name in files.values():
+        parent = name.rpartition('\\')[0]
+        while parent:
+            directories.setdefault(parent.lower(), parent)
+            parent = parent.rpartition('\\')[0]
+    return directories
+
+
 def render_plan(version, paths, reviewed):
     current = path_index(paths)
-    if not isinstance(reviewed, dict) or set(reviewed) != {'previous_version', 'previous_paths', 'remove'}:
+    required = {'previous_version', 'previous_paths', 'remove'}
+    if not isinstance(reviewed, dict) or set(reviewed) - {'legacy_empty_dirs'} != required:
         raise ValueError('The Windows upgrade plan must specify previous_version, previous_paths and remove.')
     previous_version = reviewed['previous_version']
     previous = path_index(reviewed['previous_paths'])
     expected = path_index(reviewed['remove'])
+    legacy = path_index(reviewed.get('legacy_empty_dirs', []))
+    if any(name != LEFTOVER_METADATA for name in legacy.values()):
+        raise ValueError('Unexpected legacy metadata directory.')
     if not VERSION.fullmatch(version):
         raise ValueError(f'Unsupported Windows pilot version: {version!r}.')
     if previous_version is None:
-        if previous or expected:
+        if previous or expected or legacy:
             raise ValueError('A clean-reinstall plan cannot remove prior files.')
     elif (not isinstance(previous_version, str) or not VERSION.fullmatch(previous_version)
           or tuple(map(int, previous_version.split('.'))) <= (0, 3, 0)
@@ -65,12 +80,20 @@ def render_plan(version, paths, reviewed):
         extra = [name for key, name in expected.items() if removed.get(key) != name]
         raise ValueError(f'The reviewed deletion list differs from the payload. Missing: {missing}. Extra: {extra}.')
 
+    # The 0.4.0 directory can survive a 0.5.0 upgrade without appearing in its inventory.
+    candidates = parent_directories(previous) | legacy
+    obsolete = candidates.keys() - parent_directories(current).keys() - current.keys()
+    directories = [candidates[key] for key in sorted(obsolete, key=lambda key: (-key.count('\\'), key))]
+
     plan = [f'#define PriorManagedVersion "{previous_version or ""}"', '', '[InstallDelete]']
     plan += [f'Type: files; Name: "{{app}}\\{name}"; Check: RemoveOwnedFile(\'{name}\'); '
              f'AfterInstall: VerifyOwnedFileRemoved(\'{name}\')'
              for name in removed.values()]
+    plan += [f'Type: dirifempty; Name: "{{app}}\\{name}"; Check: RemoveEmptyDirectory(\'{name}\')'
+             for name in directories]
     checks = ['procedure CheckRemovalPaths;', 'begin']
     checks += [f"  CheckOwnedFile('{name}');" for name in removed.values()]
+    checks += [f"  CheckOwnedPath('{name}', True);" for name in directories]
     checks += ['end;']
     return '\n'.join(plan) + '\n', '\n'.join(checks) + '\n'
 

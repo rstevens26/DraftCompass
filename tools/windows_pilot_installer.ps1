@@ -142,6 +142,40 @@ function Assert-InstalledPayload($Source, $InstalledVersion, $UntrackedFiles = @
     }
 }
 
+function Invoke-InstalledSelfTest($ExpectedVersion) {
+    $exe = Join-Path $installFolder 'DraftCompass.exe'
+    $evidencePath = Join-Path $build 'installed-self-test.json'
+    if (Test-Path -LiteralPath $evidencePath) { Remove-Item -LiteralPath $evidencePath }
+    $rule = New-NetFirewallRule -DisplayName 'DraftCompass installed self-test outbound block' -Direction Outbound -Program $exe -Action Block
+    try {
+        Invoke-PilotProcess $exe @('--self-test', '--evidence', ('"' + $evidencePath + '"'))
+        $evidence = Get-Content -LiteralPath $evidencePath -Raw | ConvertFrom-Json
+        if ($evidence.status -ne 'passed') { throw 'The installed self-test failed.' }
+        if ($evidence.version -cne $ExpectedVersion) {
+            throw "Installed version mismatch: expected $ExpectedVersion, got $($evidence.version)."
+        }
+        return $evidence
+    } finally {
+        Remove-NetFirewallRule -Name $rule.Name
+    }
+}
+
+function Test-WrongInstalledVersion($ExpectedVersion, $WrongVersion) {
+    $file = Join-Path $installFolder '_internal/spike-assets/version.txt'
+    $originalBytes = [IO.File]::ReadAllBytes($file)
+    try {
+        Set-Content -LiteralPath $file -Encoding ascii -NoNewline -Value $WrongVersion
+        Invoke-InstalledSelfTest $ExpectedVersion | Out-Null
+        throw 'The external check accepted an incorrect bundled version.'
+    } catch {
+        if ($_.Exception.Message -cne "Installed version mismatch: expected $ExpectedVersion, got $WrongVersion.") {
+            throw
+        }
+    } finally {
+        [IO.File]::WriteAllBytes($file, $originalBytes)
+    }
+}
+
 function Get-InstallPaths {
     foreach ($path in $installFolder, $uninstallKey, $shortcut) {
         if (Test-Path -LiteralPath $path) { $path }
@@ -246,8 +280,19 @@ if ($Stage -eq 'CheckUnsignedUpgrade') {
     $addedFile = Join-Path $fixture 'new-fixture.txt'
     Set-Content -LiteralPath $fixtureFile 'first'
     Set-Content -LiteralPath $removedFile 'obsolete'
-    $priorVersion = '1.0.0'
-    $upgradeVersion = '1.0.1'
+    # Use the real build for the target, with a synthetic older installation.
+    $priorVersion = '0.4.1'
+    $upgradeVersion = $Version
+    $versionFile = '_internal/spike-assets/version.txt'
+    Set-Content -LiteralPath (Join-Path $fixture $versionFile) -Encoding ascii -NoNewline -Value $priorVersion
+    $oldMetadata = "_internal\draftcompass-$priorVersion.dist-info"
+    $keptMetadata = '_internal\draftcompass-0.3.9.dist-info'
+    $legacy = '_internal\draftcompass-0.4.0.dist-info'
+    foreach ($folder in $oldMetadata, $keptMetadata) {
+        $directory = Join-Path $fixture $folder
+        New-Item -ItemType Directory -Path $directory | Out-Null
+        Set-Content -LiteralPath (Join-Path $directory 'METADATA') -Value 'obsolete'
+    }
     $baseline = Join-Path $build 'baseline.json'
     $reviewed = Join-Path $build 'upgrade.json'
     @{ previous_version = $null; previous_paths = @(); remove = @() } |
@@ -261,12 +306,27 @@ if ($Stage -eq 'CheckUnsignedUpgrade') {
     $untracked = Join-Path $installFolder 'personal notes.txt'
     Set-Content -LiteralPath $untracked 'This file does not belong to the installer.'
     $untrackedFiles = @{ (Split-Path -Leaf $untracked) = (Get-FileHash -LiteralPath $untracked).Hash }
+    $personal = "$keptMetadata\keep.txt"
+    $personalPath = Join-Path $installFolder $personal
+    Set-Content -LiteralPath $personalPath -Value 'This file must survive the upgrade.'
+    $untrackedFiles[$personal] = (Get-FileHash -LiteralPath $personalPath).Hash
+    New-Item -ItemType Directory -Path (Join-Path $installFolder $legacy) | Out-Null
     $priorFiles = (Get-Content -LiteralPath (Join-Path $build "inputs/first/DraftCompass-$priorVersion-payload.json") -Raw | ConvertFrom-Json).paths
-    @{ previous_version = $priorVersion; previous_paths = $priorFiles; remove = @('obsolete-fixture.txt') } |
-        ConvertTo-Json | Set-Content -LiteralPath $reviewed
+    @{
+        previous_version = $priorVersion
+        previous_paths = $priorFiles
+        remove = @('obsolete-fixture.txt', "$oldMetadata\METADATA", "$keptMetadata\METADATA")
+        legacy_empty_dirs = @($legacy)
+    } | ConvertTo-Json | Set-Content -LiteralPath $reviewed
+    foreach ($folder in $oldMetadata, $keptMetadata) {
+        $directory = Join-Path $fixture $folder
+        Remove-Item -LiteralPath (Join-Path $directory 'METADATA')
+        [IO.Directory]::Delete($directory)
+    }
     $installedRemoved = Join-Path $installFolder 'obsolete-fixture.txt'
     $installedAdded = Join-Path $installFolder 'new-fixture.txt'
     $installedReplaced = Join-Path $installFolder 'upgrade-fixture.txt'
+    Copy-Item -LiteralPath (Join-Path $payload $versionFile) -Destination (Join-Path $fixture $versionFile) -Force
     Remove-Item -LiteralPath $removedFile
     Set-Content -LiteralPath $addedFile 'added'
     Set-Content -LiteralPath $fixtureFile 'second'
@@ -275,6 +335,14 @@ if ($Stage -eq 'CheckUnsignedUpgrade') {
     Invoke-PilotProcess $second $setupArguments
     Assert-InstalledPayload $fixture $upgradeVersion $untrackedFiles
     if (Test-Path -LiteralPath $installedRemoved) { throw 'An omitted installer-owned file survived upgrade.' }
+    foreach ($folder in $oldMetadata, $legacy) {
+        if (Test-Path -LiteralPath (Join-Path $installFolder $folder)) {
+            throw "An empty metadata folder survived upgrade: $folder."
+        }
+    }
+    Invoke-InstalledSelfTest $Version | Out-Null
+    Test-WrongInstalledVersion $Version $priorVersion
+    Assert-InstalledPayload $fixture $upgradeVersion $untrackedFiles
     Assert-UserFiles $userFiles $original
     Wait-PilotUninstall (Read-InstalledUninstaller).FullName $untrackedFiles
 
@@ -318,19 +386,7 @@ foreach ($entry in $signatureReport.binaries) {
         throw "The installed signed binary differs from the signing report: $($entry.path)."
     }
 }
-$exe = Join-Path $installFolder 'DraftCompass.exe'
-$evidencePath = Join-Path $build 'installed-self-test.json'
-$rule = New-NetFirewallRule -DisplayName 'DraftCompass installed self-test outbound block' `
-    -Direction Outbound -Program $exe -Action Block
-try {
-    Invoke-PilotProcess $exe @('--self-test', '--evidence', ('"' + $evidencePath + '"'))
-    $evidence = Get-Content -LiteralPath $evidencePath -Raw | ConvertFrom-Json
-    if ($evidence.status -ne 'passed' -or $evidence.version -cne $Version) {
-        throw 'The installed self-test did not report the expected version and result.'
-    }
-} finally {
-    Remove-NetFirewallRule -Name $rule.Name
-}
+$evidence = Invoke-InstalledSelfTest $Version
 Wait-PilotUninstall $uninstaller.FullName
 Assert-UserFiles $userFiles $original
 

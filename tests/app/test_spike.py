@@ -5,6 +5,7 @@ from importlib.metadata import version
 import json
 import logging
 import re
+import sys
 from tempfile import NamedTemporaryFile
 from types import SimpleNamespace
 
@@ -75,3 +76,35 @@ def test_advanced_draft_and_bad_pack(assets, tmp_path):
     assert path.read_bytes() == before
     with pytest.raises(DataError, match='needs data pack'):
         load_board(path, 'demo', tmp_path / 'absent.sqlite')
+
+
+def test_frozen_version_ignores_stale_metadata(assets, tmp_path, monkeypatch):
+    assert (assets / 'version.txt').read_text(encoding='ascii') == version('draftcompass')
+    stale = tmp_path / 'draftcompass-0.4.0.dist-info'
+    stale.mkdir()
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(sys, 'frozen', True, raising=False)
+    monkeypatch.setattr(sys, '_MEIPASS', str(tmp_path), raising=False)
+    bundled = tmp_path / 'spike-assets'
+    bundled.mkdir()
+    (bundled / 'version.txt').write_text('1.2.3', encoding='ascii')
+    evidence = tmp_path / 'evidence.json'
+    for keep_file in (False, True):
+        if keep_file:
+            (stale / 'personal.txt').write_text('keep me', encoding='ascii')
+        assert windows.app_version() == '1.2.3'
+        assert main(['--self-test', '--asset-dir', str(assets), '--evidence', str(evidence)]) == 0
+        assert json.loads(evidence.read_text(encoding='utf-8'))['version'] == '1.2.3'
+
+
+@pytest.mark.parametrize('content', [None, b'', b'   ', b'None', b'1.2', b'01.2.3', b'1.2.3\n4.5.6', b'\xff'])
+def test_frozen_self_test_rejects_bad_version(assets, tmp_path, monkeypatch, content):
+    monkeypatch.setattr(sys, 'frozen', True, raising=False)
+    monkeypatch.setattr(sys, '_MEIPASS', str(tmp_path), raising=False)
+    bundled = tmp_path / 'spike-assets'
+    bundled.mkdir()
+    if content is not None:
+        (bundled / 'version.txt').write_bytes(content)
+    evidence = tmp_path / 'evidence.json'
+    assert main(['--self-test', '--asset-dir', str(assets), '--evidence', str(evidence)]) == 1
+    assert not evidence.exists()
