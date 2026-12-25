@@ -66,16 +66,41 @@ def open_pack(path, expected_digest=None):
         raise MissingInput(f"Missing data pack: {path}")
     conn = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
     try:
-        rows = conn.execute("SELECT pack_id, digest FROM data_pack").fetchall()
-        actual = canonical_digest(conn)
-        expected_id = f"dp-{actual[:12]}"
-        if rows != [(expected_id, actual)] or (expected_digest is not None and actual != expected_digest):
-            raise DataError(f"Data pack ID or digest mismatch: {path}")
-        published_availability(conn)
+        verify_pack(conn, path, expected_digest)
         return conn
     except BaseException:
         conn.close()
         raise
+
+
+def verify_pack(conn, path, expected_digest=None):
+    rows = conn.execute("SELECT pack_id, digest FROM data_pack").fetchall()
+    actual = canonical_digest(conn)
+    expected_id = f"dp-{actual[:12]}"
+    if rows != [(expected_id, actual)] or (expected_digest is not None and actual != expected_digest):
+        raise DataError(f"Data pack ID or digest mismatch: {path}")
+    published_availability(conn)
+    return expected_id, actual
+
+
+class PackSnapshot:
+    """One verified copy owned by the desktop worker, never a cached file handle."""
+
+    def __init__(self, path, expected_digest=None):
+        self.db = sqlite3.connect(':memory:')
+        try:
+            with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as source:
+                source.execute('BEGIN')
+                source.execute('SELECT count(*) FROM sqlite_schema').fetchone()
+                source.backup(self.db)
+            self.db.execute('PRAGMA query_only = ON')
+            self.pack_id, self.digest = verify_pack(self.db, path, expected_digest)
+        except BaseException:
+            self.close()
+            raise
+
+    def close(self):
+        self.db.close()
 
 
 def published_availability(conn):

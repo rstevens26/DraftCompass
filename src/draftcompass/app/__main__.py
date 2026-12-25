@@ -29,8 +29,8 @@ def self_test(assets, template):
         raise DataError('The bundled board includes an active confirmation path or a link.')
     from draftcompass.app.controller import DraftController
 
-    controller = DraftController(workspace, 'demo', pack)
-    view = controller.board(controller.session_id, {'team': None, 'position': None})
+    with closing(DraftController(workspace, 'demo', pack)) as controller:
+        view = controller.board(controller.session_id, {'team': None, 'position': None})
     desktop_template = (assets / 'desktop.html').read_text(encoding='utf-8')
     desktop = render_desktop(desktop_template, controller.session_id, view)
     start_page = render_start_page(desktop_template, 'headless')
@@ -103,9 +103,16 @@ def main(argv=None):
 
             desktop_template = (assets / 'desktop.html').read_text(encoding='utf-8')
             with workspace_instance(args.workspace) as local_workspace:
-                controller = DraftController(local_workspace, args.draft, args.pack)
-                view = controller.board(controller.session_id, {'team': None, 'position': None})
-                show_window(render_desktop(desktop_template, controller.session_id, view), DraftBridge(controller))
+                def bootstrap():
+                    controller = DraftController(local_workspace, args.draft, args.pack)
+                    try:
+                        view = controller.board(controller.session_id, {'team': None, 'position': None})
+                        return render_desktop(desktop_template, controller.session_id, view), DraftBridge(controller)
+                    except BaseException:
+                        controller.close()
+                        raise
+
+                show_window(bootstrap)
         elif args.smoke or all(explicit):
             paths = explicit if all(explicit) else (assets / 'demo-workspace.sqlite', 'demo', assets / 'demo-pack.sqlite')
             data = load_board(*paths)

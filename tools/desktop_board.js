@@ -316,9 +316,35 @@ function paint(next, focusUid) {
   reflectConfirm();
 }
 
-async function acknowledgeCurrent() {
+function logTiming(sample, stage) {
+  const {start, id, kind, seq, display, paint, retries} = sample;
+  const readyMs = stage === "ready" ? Math.round(performance.now() - sample.tick) : null;
+  // Logging failure must never retry a committed pick.
+  action("timing", {start, id, kind, seq, display, paint, retries, stage, ready: readyMs})
+    .catch(() => console.warn("Timing log unavailable."));
+}
+
+function timingSample(kind, id, seq) {
+  return {kind, id, seq, start: Date.now(), tick: performance.now(),
+    display: liveView.display_id, paint: null, retries: 0};
+}
+
+function initialBoard() {
+  const sample = timingSample("open", session, liveView.board.after_seq);
+  return update(() => acknowledgeCurrent(sample), sample);
+}
+
+async function acknowledgeCurrent(sample) {
+  const view = liveView;
   await afterPaint();
-  await action("acknowledge", liveView.display_id);
+  if (view !== liveView || (sample && view.board.after_seq !== sample.seq)) {
+    throw new Error("Updated board does not match the draft.");
+  }
+  if (sample) {
+    sample.display = view.display_id;
+    sample.paint = Math.round(performance.now() - sample.tick);
+  }
+  await action("acknowledge", view.display_id);
   acknowledged = true;
 }
 
@@ -326,22 +352,25 @@ function focusUnchanged(previous) {
   return [previous, document.body].includes(document.activeElement);
 }
 
-async function draw(selectedUid, focusUid) {
+async function draw(selectedUid, focusUid, sample) {
   const previous = document.activeElement;
   const next = await action("board", filters(), selectedUid ?? null, entryContext);
   paint(next, focusUnchanged(previous) ? focusUid : null);
-  await acknowledgeCurrent();
+  await acknowledgeCurrent(sample);
 }
 
-async function update(operation) {
+async function update(operation, sample = null) {
+  let outcome = "failed";
   if (busy || !ready || !liveView) return;
   busy = true;
   reflectConfirm();
   text("#confirm-hint", "Updating the draft board…");
   try {
     await operation();
+    outcome = "ready";
     text("#confirm-hint", "");
   } catch (error) {
+    if (error.message === "DraftCompass did not respond.") outcome = "timeout";
     if (error.code === "stale") {
       entryContext = null;
       hideMatches();
@@ -355,6 +384,7 @@ async function update(operation) {
   } finally {
     busy = false;
     reflectConfirm();
+    if (sample) logTiming(sample, outcome);
     if (queuedFilter) {
       queuedFilter = false;
       update(() => draw(selected()?.player_uid, null));
@@ -547,23 +577,28 @@ element("#cancel-record").addEventListener("click", () => dialog.close());
 record.addEventListener("click", (event) => {
   if (!event.isTrusted || record.disabled || !writeRequest) return;
   const request = writeRequest;
+  const sample = timingSample(request[0], request[2], request[3] + 1);
+  logTiming(sample, "click");
   writeRequest = null;
   record.disabled = true;
   dialog.close();
   const previous = document.activeElement;
   update(async () => {
+    let result;
     try {
-      await action(...request);
+      result = await action(...request);
     } catch (error) {
       if (error.code) throw error;
-      await action(...request);
+      sample.retries++;
+      result = await action(...request);
     }
+    if (result.seq !== sample.seq) throw new Error("Unexpected draft sequence.");
     entryContext = null;
     hideMatches();
     query.value = "";
-    await draw(null, null);
+    await draw(null, null, sample);
     if (focusUnchanged(previous)) activeRow?.focus();
-  });
+  }, sample);
 });
 
 function sizeList() {
@@ -594,7 +629,7 @@ if (liveView) initializeBoard();
 transport?.addEventListener("message", ({data}) => {
   if (data.ready && !ready) {
     ready = true;
-    if (liveView) update(acknowledgeCurrent);
+    if (liveView) initialBoard();
     else if (bootstrap.startup) showDraftStart();
     return;
   }
