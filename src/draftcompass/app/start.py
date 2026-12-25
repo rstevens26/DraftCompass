@@ -157,11 +157,10 @@ class StartBridge(DraftBridge):
             return None
         if any((p / MANIFEST).exists() for p in (parent, *parent.parents)):
             raise InvalidRequest('Choose a destination outside the backup.')
+        notices = []
         if restoring:
             try:
-                folder = restore(source, parent)
-            except InvalidRequest:
-                raise
+                folder = restore(source, parent, notices=notices)
             except (ValueError, OSError, sqlite3.Error, RecursionError) as error:
                 raise InvalidRequest('Backup damaged or incomplete, or destination unavailable. '
                                      'Nothing was replaced. Check the folder and try again.') from error
@@ -169,7 +168,7 @@ class StartBridge(DraftBridge):
             self._selected_packs.clear()
         else:
             folder = back_up(self._path, self._packs, parent)
-        return {'folder': folder.name, 'catalog': self._list(startup) if restoring else None}
+        return {'folder': folder.name, 'notice': ' '.join(notices), 'catalog': self._list(startup) if restoring else None}
 
     def backup(self, startup=None, catalog=None):
         return self._start_action(self._transfer, startup, catalog, False)

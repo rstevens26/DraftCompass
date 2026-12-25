@@ -751,8 +751,7 @@ def test_restore_cross_version_checks_and_windows_metadata(saved, tmp_path, monk
     folder = backup.back_up(saved[0], pins, tmp_path)
     (folder / 'desktop.ini').touch()
     (folder / 'packs' / 'Thumbs.db').touch()
-    restored = backup.restore(folder, tmp_path)
-    assert restored.is_dir() and not (restored / 'desktop.ini').exists()
+    assert backup.restore(folder, tmp_path).is_dir()
     original = DraftController.board
     version_change = False
 
@@ -767,10 +766,10 @@ def test_restore_cross_version_checks_and_windows_metadata(saved, tmp_path, monk
     with pytest.raises(DataError):
         backup.restore(folder, tmp_path)
     version_change = True
-    with pytest.raises(InvalidRequest, match='compatible board format'):
-        backup.restore(folder, tmp_path)
-    assert list(tmp_path.glob('DraftCompass-restored-*')) == [restored]
-    monkeypatch.setattr(DraftController, 'board', original)
+    notices = []
+    restored = backup.restore(folder, tmp_path, notices=notices)
+    assert restored.is_dir() and 'Board comparison skipped' in notices[0]
+    assert not (restored / 'desktop.ini').exists()
     file = folder / backup.MANIFEST
     data = json.loads(file.read_bytes())
     data['drafts']['demo']['state'] = '0'*64
