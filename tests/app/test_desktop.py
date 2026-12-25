@@ -422,6 +422,16 @@ def test_full_traded_draft_keyboard_search_other_correction_undo_and_restart(ass
 
     from draftcompass.app.backup import back_up, restore
     original = back_up(full_draft[0], {replay['pack_id']: full_draft[2]}, tmp_path)
+    # Only the isolated synthetic browser fixture can feed the Windows transfer.
+    if os.environ.get('DRAFTCOMPASS_EXPORT_FICTIONAL') == '1':
+        from pathlib import Path
+
+        assert league_config['league_id'] == 'mfl-9000'
+        assert all(team['name'].startswith('Fictional Franchise ') for team in league_config['teams'])
+        assert full_draft[0].parent == full_draft[2].parent == tmp_path
+        assert all(uid.startswith(('demo-', 'fixture-')) for uid in starting)
+        destination = Path(os.environ['RUNNER_TEMP']) / 'fictional-draft-96'
+        shutil.copytree(original, destination)
     moved = tmp_path / 'offline' / 'copy'
     shutil.copytree(original, moved)
     full_draft[0].unlink()
