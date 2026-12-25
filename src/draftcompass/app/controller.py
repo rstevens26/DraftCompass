@@ -13,10 +13,11 @@ from draftcompass.advise import advise, canonical_json, record_display
 from draftcompass.advise.board import RANKED_LIMIT
 from draftcompass.advise.record import RejectedDisplay
 from draftcompass.app.timing import write_sample
-from draftcompass.data.inputs import DataError
+from draftcompass.data.inputs import DataError, MissingInput
 from draftcompass.data.registry import POSITIONS, TEAMS, normalized_name
 from draftcompass.data.pack import PackSnapshot
-from draftcompass.draft.replay import RejectedPick, submit
+from draftcompass.draft.replay import RejectedPick, draft_row, submit
+from draftcompass.league.workspace import workspace as open_workspace
 
 
 class InvalidRequest(DataError):
@@ -88,6 +89,10 @@ class DraftController:
         self._workspace = Path(workspace).resolve()
         self._draft_id = string_argument(draft_id, 'draft ID')
         self._owns_pack = not isinstance(pack, PackSnapshot)
+        if self._owns_pack and not Path(pack).is_file():
+            with open_workspace(self._workspace) as db:
+                pin = draft_row(db, self._draft_id)
+            raise MissingInput(f"Draft {draft_id} needs data pack {pin['pack_id']}. Restore it from backup or the raw cache")
         self._pack = PackSnapshot(Path(pack)) if self._owns_pack else pack
         self.session_id = uuid4().hex
         self._closed = False

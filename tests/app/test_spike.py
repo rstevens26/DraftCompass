@@ -108,3 +108,25 @@ def test_frozen_self_test_rejects_bad_version(assets, tmp_path, monkeypatch, con
     evidence = tmp_path / 'evidence.json'
     assert main(['--self-test', '--asset-dir', str(assets), '--evidence', str(evidence)]) == 1
     assert not evidence.exists()
+
+
+@pytest.mark.parametrize(('draft', 'missing', 'message'), [
+    ('nope', False, 'Unknown draft: nope'),
+    ('demo', True, 'Draft demo needs data pack dp-'),
+])
+def test_explicit_startup_keeps_draft_diagnostics(assets, tmp_path, monkeypatch, draft, missing, message):
+    from draftcompass.app import __main__ as app
+
+    monkeypatch.setattr(windows, 'platform', SimpleNamespace(system=lambda: 'Windows', machine=lambda: 'AMD64'))
+    monkeypatch.setattr(windows, 'NamedTemporaryFile', partial(NamedTemporaryFile, dir=tmp_path))
+    monkeypatch.setattr(windows, '_open_window', lambda *_: pytest.fail('Unexpected window'))
+    errors = []
+    monkeypatch.setattr(app, 'report_error', lambda text, visible: errors.append(str(text)))
+    path = tmp_path / 'workspace.sqlite'
+    path.write_bytes((assets / 'demo-workspace.sqlite').read_bytes())
+    pack = tmp_path / 'gone.sqlite' if missing else assets / 'demo-pack.sqlite'
+    assert main(['--asset-dir', str(assets), '--workspace', str(path), '--draft', draft, '--pack', str(pack)]) == 1
+    error, = errors
+    assert error.startswith(message)
+    if missing:
+        assert 'Restore it from backup or the raw cache' in error

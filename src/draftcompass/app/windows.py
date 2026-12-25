@@ -51,6 +51,9 @@ def show_window(html, bridge=None, *, bind_picker=None):
                 finally:
                     if bridge:
                         worker.submit(bridge.close).result()
+        except DataError:
+            # Preserve actionable draft and pack diagnostics from the worker.
+            raise
         except Exception as exc:
             LOG.exception('DraftCompass window startup failed')
             raise DataError(f'DraftCompass could not open its Windows window. See the startup log at {log.name}.') from exc
