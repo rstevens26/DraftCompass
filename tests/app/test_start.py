@@ -336,3 +336,41 @@ def test_local_backup_restore_picker(assets, tmp_path):
         playwright.expect(page.locator('#pick-number')).to_have_text('1')
         assert not errors
         browser.close()
+
+
+def test_backup_picker_errors_and_pack_first(assets, tmp_path):
+    from draftcompass.app.backup import MANIFEST
+
+    path = tmp_path / 'work.sqlite'
+    copyfile(assets / 'demo-workspace.sqlite', path)
+    with closing(StartBridge(path, tmp_path / 'packs')) as bridge:
+        startup = bridge.startup_id
+        folders = [tmp_path, tmp_path]
+        files = iter([assets / 'demo-pack.sqlite', path])
+        bridge.bind_picker(lambda: next(files), lambda: folders.pop(0))
+        catalog = bridge.drafts(startup)['value']
+        missing = bridge.backup(startup, catalog['catalog_id'])
+        assert not missing['ok'] and catalog['drafts'][0]['pack_id'] in missing['message']
+        assert bridge.choose_pack(startup)['ok']
+        chosen = bridge.choose_workspace(startup)['value']
+        assert chosen['packs'] == [catalog['drafts'][0]['pack_id']]
+        result = bridge.backup(startup, chosen['catalog_id'])['value']
+        folder = tmp_path / result['folder']
+        assert (folder / MANIFEST).is_file()
+        (folder / 'manifest.sha256').write_bytes(b'\xff\x80')
+        folders.extend([folder, tmp_path])
+        damaged = bridge.restore(startup, chosen['catalog_id'])
+        assert not damaged['ok'] and 'damaged or incomplete' in damaged['message']
+        assert not list(tmp_path.glob('DraftCompass-restored-*'))
+        assert bridge.drafts(startup)['ok']
+
+
+def test_worker_error_always_has_a_reply():
+    from concurrent.futures import Future
+    from draftcompass.app.windows import worker_reply
+
+    failed = Future()
+    failed.set_exception(RuntimeError('private detail'))
+    reply = json.loads(worker_reply(15, failed))
+    assert reply['id'] == 15 and not reply['response']['ok']
+    assert 'private detail' not in reply['response']['message']

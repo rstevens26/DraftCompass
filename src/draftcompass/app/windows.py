@@ -29,6 +29,16 @@ def parse_web_message(raw, allowed):
     return None
 
 
+def worker_reply(request_id, future):
+    try:
+        return json.dumps({'id': request_id, 'response': future.result()}, allow_nan=False)
+    except Exception:
+        LOG.debug('Local request failed', exc_info=True)
+        return json.dumps({'id': request_id, 'response': {
+            'ok': False, 'code': 'local_error', 'message': 'Local operation failed. Check your files and refresh Drafts.'
+        }})
+
+
 def show_window(html, bridge=None, *, bind_picker=None):
     if platform.system() != 'Windows' or platform.machine().upper() not in ('AMD64', 'X86_64'):
         raise DataError('This desktop prototype requires Windows 11 x64.')
@@ -132,8 +142,7 @@ def _open_window(html, bridge, bind_picker, executor):
 
             def respond(future):
                 try:
-                    response = future.result()
-                    data = json.dumps({'id': request_id, 'response': response}, allow_nan=False)
+                    data = worker_reply(request_id, future)
                     form.BeginInvoke(Action(lambda: control.CoreWebView2.PostWebMessageAsJson(data)))
                 except Exception:
                     LOG.debug('The webview could not deliver a reply', exc_info=True)

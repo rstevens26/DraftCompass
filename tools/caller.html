@@ -27,6 +27,7 @@
   <label id="readerLabel"><input id="reader" type="checkbox"> A helper will read each call aloud from this screen while I look away.</label>
   <p id="conditions"></p>
   <button id="start">Start practice</button>
+  <button id="recover" hidden>Save previous log</button>
 </section>
 <section id="room" hidden>
   <strong id="progress"></strong><div id="call" aria-live="off"></div>
@@ -41,6 +42,7 @@
   </section>
   <p><button id="save">Save local log</button></p>
 </section>
+<p id="storage"></p>
 <p role="status" id="status"></p>
 <script id="inputs" type="application/json">CALLER_DATA</script>
 <script>
@@ -55,7 +57,34 @@ const wrong = opponents[5], taken = opponents[12], other = opponents[2];
 let voice, timer, running = false, paused = false, last = "", speaking = false;
 let rng = cfg.seed, pace, correctionDone = false, undoDone = false, otherDone = false;
 const statusText = text => get("status").textContent = text;
-const log = (kind, fields={}) => events.push({kind, at:Date.now(), ...fields});
+const key = "draftcompass:" + cfg.run + ":" + cfg.mock + ":" + cfg.seed;
+function serialized() {
+  const {version, run, pack, league, mock, seed} = cfg;
+  return JSON.stringify({version,run,pack,league,mock,seed,events});
+}
+function log(kind, fields={}) {
+  events.push({kind, at:Date.now(), ...fields});
+  try { localStorage.setItem(key, serialized()); }
+  catch { get("storage").textContent = "Local recovery unavailable. Save the log regularly."; }
+}
+try {
+  const prior = localStorage.getItem(key);
+  if (prior) {
+    get("recover").hidden = false;
+    get("recover").onclick = () => download(prior);
+    get("storage").textContent = "Save the previous log before starting. A new run replaces the local copy.";
+  }
+} catch { get("storage").textContent = "Local recovery unavailable. Save the log regularly."; }
+window.addEventListener("beforeunload", event => {
+  if (running) { event.preventDefault(); event.returnValue = true; }
+});
+let wasHidden = false;
+document.addEventListener("visibilitychange", () => {
+  if (!running || document.hidden === wasHidden) return;
+  wasHidden = document.hidden;
+  log(document.hidden ? "hidden" : "visible");
+  statusText("Caller was hidden. Keep this window visible or browser timers may slow down.");
+});
 get("title").textContent = "Mock " + cfg.mock + " · Seed " + cfg.seed;
 get("pause").hidden = trouble;
 get("close").hidden = get("readerLabel").hidden = !trouble;
@@ -152,6 +181,7 @@ function next() {
   get("progress").textContent = "Pick " + number + " of " + cfg.order.length;
   get("call").textContent = trouble && voice ? "Listen for the pick." : last;
   get("repeat").disabled = true;
+  const calledAt = Date.now();
   say(last, ok => {
     if (!ok) {
       log("voiceError");
@@ -161,7 +191,7 @@ function next() {
     }
     if (correcting || undoing) used.delete(picks.pop().player.uid);
     if (!undoing) { picks.push({player}); used.add(player.uid); }
-    log(kind, {n:number, team:owner, uid:player.uid, other:markOther});
+    log(kind, {n:number, team:owner, uid:player.uid, other:markOther, calledAt});
     correctionDone ||= correcting;
     undoDone ||= undoing;
     otherDone ||= markOther;
@@ -227,12 +257,12 @@ get("start").onclick = () => {
   log("start", {pace, mode:voice ? "speech" : trouble ? "reader" : "text"});
   next();
 };
-get("save").onclick = () => {
-  const {version, run, pack, league, mock, seed} = cfg;
-  const blob = new Blob([JSON.stringify({version,run,pack,league,mock,seed,events})], {type:"application/json"});
+get("save").onclick = () => download(serialized());
+function download(content) {
+  const blob = new Blob([content], {type:"application/json"});
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
-  link.download = "DraftCompass-log-" + run.slice(0,12) + ".json";
+  link.download = "DraftCompass-log-" + cfg.run.slice(0,12) + ".json";
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 };

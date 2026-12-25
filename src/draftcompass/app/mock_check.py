@@ -21,14 +21,7 @@ def room_history(cfg, log):
     mock = log['mock']
     kinds = [e['kind'] for e in events]
     check(mock in (1, 2) and kinds.count('start') == kinds.count('end') == 1, 'Invalid mock.')
-    check(10000 <= events[0]['pace'] <= 30000 and 'voiceError' not in kinds, 'Check pace and local voice.')
-    if mock == 1:
-        check(events[0]['mode'] == 'speech' and kinds.count('pause') == kinds.count('resume') == 1
-              and 'close' not in kinds and any(e.get('other') for e in events), 'Mock 1 needs speech, a break and Other.')
-    else:
-        check(events[0]['mode'] in ('speech', 'reader') and kinds.count('close') == 1
-              and kinds.count('correct') == kinds.count('undo') == 1
-              and 'pause' not in kinds and 'resume' not in kinds, 'Incomplete Mock 2 conditions.')
+    check(10000 <= events[0]['pace'] <= 30000, 'Invalid pace.')
     picks, changes, turns = [], [], []
     pool = {p['uid'] for p in cfg['players']}
     last = start = events[0]['at']
@@ -38,7 +31,7 @@ def room_history(cfg, log):
         kind, at = e['kind'], e['at']
         check(type(at) is int and at >= last, 'Invalid caller clock.')
         last = at
-        if kind in ('repeat', 'start', 'end'):
+        if kind in ('repeat', 'start', 'end', 'hidden', 'visible', 'voiceError'):
             continue
         if kind == 'close':
             close = at
@@ -51,7 +44,7 @@ def room_history(cfg, log):
         team = cfg['order'][n-1]
         check(not paused and 1 <= n <= len(cfg['order']), 'Unexpected pick during break or outside order.')
         if kind == 'turn':
-            check(not pending and team == cfg['mine'] and n == len(picks)+1, 'Incorrect turn owner.')
+            check(not pending and team == cfg['mine'] and n == len(picks)+1, f'Incorrect turn owner at pick {n}.')
             pending = True
             continue
         uid = e['uid']
@@ -64,14 +57,14 @@ def room_history(cfg, log):
             check(n == len(picks) and (picks[-1][1] == uid) == (kind == 'undo'), 'Invalid changed call.')
             pool.add(picks.pop()[1])
         else:
-            check(kind in ('mine', 'pick') and n == len(picks)+1, 'Missing or extra call.')
+            check(kind in ('mine', 'pick') and n == len(picks)+1, f'Missing or extra call at pick {len(picks)+1}.')
         if kind != 'undo':
             check(uid in pool, f'Unavailable player at pick {n}.')
             picks.append((team, uid))
             pool.remove(uid)
         changes.append((at, tuple(picks)))
         start = at
-    check(not pending and len(picks) == len(cfg['order']), 'Incomplete draft.')
+    check(not pending and len(picks) == len(cfg['order']), f'Incomplete draft at pick {len(picks)+1}.')
     return changes, turns, close
 
 
@@ -105,17 +98,63 @@ def desktop_history(db, draft, pack, samples):
                              (draft, s['display'])).fetchone()
         check(display and (display[0] or 0) == seq, 'Unverified displayed board.')
         ready.append((s['start'] + s['ready'], states[seq], s['kind'] == 'open', seq))
-    check(ready and ready[0][2] and ready[0][3] == 0, 'Missing initial board.')
-    check(ready[-1][3] == len(states)-1, 'Missing final board acknowledgment.')
     check(all(a[0] <= b[0] and a[3] <= b[3] for a, b in zip(ready, ready[1:])), 'Out-of-order app evidence.')
     # Keep failed or unfinished clicks in the denominator. Retries have one click ID.
     elapsed = [durations.get(c['id'], float('inf')) for c in clicks]
-    return ready, times, elapsed
+    return ready, times, elapsed, states
 
 
-def measure(cfg, log, ready, times, elapsed):
+def conditions(log):
+    events = log['events']
+    kinds = [e['kind'] for e in events]
+    problems = []
+    if 'voiceError' in kinds:
+        problems.append('voice failure')
+    if log['mock'] == 1:
+        if events[0]['mode'] != 'speech':
+            problems.append('speech missing')
+        if kinds.count('pause') != 1 or kinds.count('resume') != 1 or 'close' in kinds:
+            problems.append('break or close')
+        if not any(e.get('other') for e in events):
+            problems.append('Other missing')
+    elif (events[0]['mode'] not in ('speech', 'reader') or kinds.count('close') != 1
+          or kinds.count('correct') != 1 or kinds.count('undo') != 1 or 'pause' in kinds):
+        problems.append('incomplete Mock 2')
+    return problems
+
+
+def pace_report(events):
+    # A timer starts after the previous announcement finishes. Do not charge
+    # speech duration, the planned break or time spent waiting for Rob.
+    target = events[0]['pace']
+    previous = None
+    irregular = []
+    for e in events:
+        if e['kind'] in ('mine', 'resume'):
+            previous = e['at']
+        if e['kind'] in ('pick', 'correct', 'undo'):
+            if previous is not None:
+                gap = e.get('calledAt', e['at']) - previous
+                if abs(gap-target) > 2000:
+                    irregular.append(f"pick {e['n']} ({gap/1000:g}s)")
+            previous = e['at']
+    return irregular
+
+
+def measure(cfg, log, ready, times, elapsed, states=None):
     room, turns, close = room_history(cfg, log)
-    check(room[-1][1] == ready[-1][1], 'The final picks, teams or players differ.')
+    final = room[-1][1]
+    committed = states[-1] if states is not None else ready[-1][1]
+    if final != committed:
+        difference = next((i for i, pair in enumerate(zip(final, committed), 1) if pair[0] != pair[1]),
+                          min(len(final), len(committed))+1)
+        raise InvalidRequest(f'First different team or player at pick {difference}.')
+    problems = conditions(log)
+    irregular = pace_report(log['events'])
+    hidden = sum(e['kind'] == 'hidden' for e in log['events'])
+    seen = {seq for _, _, _, seq in ready}
+    missing = sorted(({0} | set(times)) - seen)
+    failed = [i for i, ms in enumerate(elapsed, 1) if ms == float('inf')]
     timeline = [(at, 1, picks, False) for at, picks in room]
     timeline.extend((at, 0, picks, opened) for at, picks, opened, _ in ready)
     called = shown = ()
@@ -138,40 +177,49 @@ def measure(cfg, log, ready, times, elapsed):
                 break
             prefix += 1
         lag = max(lag, len(called)-prefix)
-    check(close is None or caught is not None, 'No matching board after the forced close.')
-    check(all(b[3] - a[3] in (0, 1) for a, b in zip(ready, ready[1:])), 'Missing input-ready evidence.')
-    delays = []
+    delays, failed_turns = [], []
     previous_click = None
+    histories = list(enumerate(states)) if states is not None else [(i, state) for _, state, _, i in ready]
     for before, start, end in turns:
         n = len(before)+1
-        # Rob first records, then reports to the caller. Match effective histories,
-        # allowing a skipped wrong call or a correction with different sequence IDs.
-        seq = next((seq for at, state, _, seq in ready if state == room[-1][1][:n]
-                    and seq in times and times[seq] <= end), None)
-        check(seq is not None, f'No matching Record for turn {n}.')
+        seq = next((i for i, state in histories if state == final[:n] and i in times), None)
+        click = times.get(seq)
         if before and before[-1][0] == cfg['mine']:
-            check(previous_click is not None, 'Missing previous turn.')
             start = previous_click
-        previous_click = times[seq]
-        exempt = close is not None and close <= start < min(caught, close+120000)
-        candidates = [at for at, state, _, i in ready if state == before and i < seq and at <= times[seq]]
-        check(candidates, f'No matching input-ready board for turn {n}.')
-        if exempt:
-            candidates = [at for at in candidates if at >= close]
-            check(candidates, f'No resumed board for turn {n}.')
-        delay = max(0, min(candidates)-start)
-        delays.append((n, delay, exempt))
-    check(len(elapsed) >= 100, 'Need 100 real Record clicks.')
-    p95 = sorted(elapsed[:100])[94]
+        previous_click = click
+        if click is None or start is None:
+            failed_turns.append(f'{n} (missing click)')
+            continue
+        exempt = close is not None and close <= start < min(caught or close+120000, close+120000)
+        if click > end:
+            failed_turns.append(f'{n} (told caller before Record)')
+        candidates = [at for at, state, _, i in ready if state == before and i < seq and at <= click
+                      and (not exempt or at >= close)]
+        if not candidates:
+            failed_turns.append(f'{n} (missing ready board)')
+            continue
+        delays.append((n, max(0, min(candidates)-start), exempt))
+    p95 = sorted(elapsed[:100])[94] if len(elapsed) >= 100 else float('inf')
     late = [n for n, delay, exempt in delays if delay > 15000 and not exempt]
     excluded = [f'{n} ({delay} ms)' for n, delay, exempt in delays if exempt]
-    recovery = None if close is None else caught-close
+    if close is None:
+        recovery = 'n/a'
+    elif caught is None:
+        recovery = 'failed to catch up'
+        problems.append('no matching resumed board')
+    else:
+        recovery = f'{caught-close} ms'
+        if caught-close > 120000:
+            problems.append('recovery exceeded two minutes')
     speed = 'over limit' if p95 == float('inf') else f'{p95} ms'
-    passed = not late and lag <= 2 and (recovery is None or recovery <= 120000) and (log['mock'] != 1 or p95 < 1000)
-    return (f'Automatic checks {"passed" if passed else "failed"} · {len(room[-1][1])} picks match · '
-            f'p95 {speed} · max lag {lag} · late turns {late or "none"} · exempt turns {excluded or "none"} · '
-            f'catch-up {str(recovery) + " ms" if recovery is not None else "n/a"}. '
-            'Confirm conditions, no blocking issues and draft-day confidence separately.')
+    passed = (not (late or failed_turns or missing or irregular or problems) and lag <= 2
+              and (log['mock'] != 1 or p95 < 1000))
+    return (f'Automatic checks {"passed" if passed else "failed"} · {len(final)} picks match · '
+            f'p95 {speed} · failed clicks {failed or "none"} · missing ready sequences {missing or "none"} · '
+            f'max lag {lag} · late turns {late or "none"} · exempt turns {excluded or "none"} · '
+            f'failed turns {failed_turns or "none"} · catch-up {recovery} · '
+            f'pace deviations {irregular or "none"} · hidden {hidden} times · conditions {problems or "met"}. '
+            'Confirm physical conditions, no blocking issues and draft-day confidence separately.')
 
 
 def check_log(path, draft, pack, file):

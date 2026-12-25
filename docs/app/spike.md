@@ -126,6 +126,8 @@ as a comparison, never as a substitute for the installed Windows test.
 
 Return to Drafts, choose **Back up**, then select a private local destination outside Git and synced folders. Keep the whole new DraftCompass-backup folder together. It contains names, the workspace, all pinned packs, a versioned manifest and a checksum. The checksums catch damage. Use only your own trusted copies. Separate timing logs, caller files, raw data and unpinned packs are outside this backup.
 
+If the board format changed, Restore explicitly reports skipping that board comparison. File hashes, picks, rosters, available players and stored displays must still match.
+
 On the other PC, choose **Restore**, select that backup folder, then choose a destination. The app verifies and replays every draft, compares picks, rosters, available players, boards and display history to the snapshot fingerprints, then opens a new DraftCompass-restored folder. To reopen later, select its workspace.sqlite. Keep the adjacent packs directory. Nothing is merged into an existing workspace. If interrupted, leave any .draftcompass-partial- folder alone and retry from the original backup.
 
 ### Practice with the offline caller
@@ -139,3 +141,7 @@ For an early speed check, save a partial caller log after 24 practice picks and 
 3. In Mock 1 use Other when prompted and take one planned break. After Mock 1 passes, use a different seed for Mock 2. Back up, restore, check the copy, disconnect the network and run on battery. No pauses. Use Repeat to reveal a spoken call. Handle the correction and take-back. Just before ending DraftCompass in Task Manager, mark the forced close in the caller. Keep the caller going. Reopen the same workspace and resume.
 4. At completion save the local log from the caller. Return to Drafts on the same PC. Choose **Check log** beside that draft and select the JSON file. Keep the local timing log in place. The checker uses the desktop event history, display acknowledgments and caller clock. It compares effective picks including traded ownership, measures input readiness, and counts failed or unfinished clicks against the first 100. A repeat never restarts a turn clock.
 5. Confirm physical conditions, spoken audibility, use of Other, roster and available-list correctness, absence of blocking problems, and willingness to use the app on draft day separately. Browser tests use synthetic voices and accelerated clocks. They cannot establish these conditions.
+
+The browser asks before leaving an active run and, where local-file storage is available, retains the last log for that file's draft, mock and seed. Reopen the same HTML in the same browser profile and choose **Save previous log** before starting over. This recovers the evidence, not the running clock. If storage is unavailable, save the log periodically.
+
+The checker names missing receipts and failed turns while still reporting speed, lag and recovery. It flags intervals more than two seconds from the requested pace, measuring from the previous announcement's end to the next call's start. Speech, Rob's own turn and the planned break are excluded. A hidden caller window is logged and reported. Keep it visible to avoid browser timer throttling.

@@ -138,8 +138,7 @@ def test_offline_caller(full_draft, inputs, assets, tmp_path, mock, local):
         assert [e.get('uid') for e in play(79)['events']] != [e.get('uid') for e in log['events']]
         browser.close()
     if not local and mock == 1:
-        with pytest.raises(InvalidRequest):
-            room_history(inputs, log)
+        assert 'speech missing' in measure(inputs, log, *matching_evidence(inputs, log))
         return
     changes, turns, close = room_history(inputs, log)
     assert len(changes[-1][1]) == len(set(uid for team, uid in changes[-1][1])) == 216
@@ -218,3 +217,46 @@ def test_recovery_stops_at_first_matching_board(inputs):
     assert 'catch-up 120000 ms' in measure(inputs, log, ready, times, elapsed)
     ready[6] = (121501, *ready[6][1:])
     assert 'checks failed' in measure(inputs, log, ready, times, elapsed)
+
+
+def test_partial_timing_and_real_pace_do_not_hide_the_other_measures(inputs):
+    log = timed_calls(inputs)
+    ready, times, elapsed = matching_evidence(inputs, log)
+    del ready[3]
+    elapsed[2] = float('inf')
+    turn = inputs['order'].index(inputs['mine']) + 1
+    times[turn] = turn*20000+1500
+    result = measure(inputs, log, ready, times, elapsed)
+    assert 'failed clicks [3]' in result and 'missing ready sequences [3]' in result
+    assert f'{turn} (told caller before Record)' in result
+    assert 'p95 100 ms' in result and 'max lag' in result and 'catch-up' in result
+    for event in log['events'][2:]:
+        event['at'] += 40000
+    log['events'].insert(2, dict(kind='hidden', at=21000))
+    result = measure(inputs, log, ready, times, elapsed)
+    assert 'checks failed' in result and 'pick 2 (60s)' in result and 'hidden 1 times' in result
+
+
+def test_caller_keeps_previous_log_on_reload(full_draft, assets, tmp_path):
+    playwright = pytest.importorskip('playwright.sync_api')
+    path, draft, file = full_draft
+    with closing(PackSnapshot(file)) as pack:
+        name = create_page(assets / 'caller.html', path, draft, pack, tmp_path, 1, 42)
+    with playwright.sync_playwright() as runtime:
+        browser = runtime.chromium.launch(executable_path=os.environ.get('DRAFTCOMPASS_TEST_CHROMIUM'))
+        page = browser.new_page(offline=True)
+        page.goto((tmp_path / name).as_uri())
+        page.locator('#start').click()
+        page.evaluate("""() => {
+            Object.defineProperty(document, "hidden", {value:true});
+            document.dispatchEvent(new Event("visibilitychange"));
+        }""")
+        assert 'was hidden' in page.locator('#status').inner_text()
+        assert page.evaluate('!window.dispatchEvent(new Event("beforeunload", {cancelable:true}))')
+        page.on('dialog', lambda dialog: dialog.accept())
+        page.reload()
+        with page.expect_download() as saved:
+            page.locator('#recover').click()
+        data = json.loads(saved.value.path().read_bytes())
+        assert [e['kind'] for e in data['events']] == ['start', 'pick', 'hidden']
+        browser.close()
