@@ -476,7 +476,6 @@ function selectEntry(item) {
   });
 }
 
-query.addEventListener("focus", refreshSearch);
 query.addEventListener("input", refreshSearch);
 element(".pick-entry").addEventListener("focusout", (event) => {
   if (!event.currentTarget.contains(event.relatedTarget)) hideMatches();

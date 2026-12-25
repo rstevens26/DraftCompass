@@ -367,6 +367,7 @@ def test_full_traded_draft_keyboard_search_other_correction_undo_and_restart(ass
                 correct = page.get_by_role('button', name='Correct pick 1', exact=True)
                 playwright.expect(correct).to_be_enabled()
                 correct.press('Enter')
+                playwright.expect(page.locator('#entry-matches')).to_be_visible()
                 playwright.expect(page.locator('#entry-context')).to_contain_text('Correcting pick 1')
                 choose_search(page, playwright, 'Fixture Player 220')
                 pick_record(page, playwright)
