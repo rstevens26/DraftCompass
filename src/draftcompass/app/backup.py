@@ -1,6 +1,7 @@
 """Portable local snapshots. Only publish a folder after every replay succeeds."""
 
 from contextlib import closing, contextmanager
+from datetime import datetime
 from hashlib import file_digest, sha256
 import json
 from pathlib import Path
@@ -10,7 +11,7 @@ import sqlite3
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from draftcompass.app.controller import DraftController
+from draftcompass.app.controller import DraftController, InvalidRequest
 from draftcompass.app.version import app_version
 from draftcompass.data.inputs import DataError
 from draftcompass.data.pack import PackSnapshot
@@ -71,6 +72,7 @@ def evidence(path, drafts, pack):
                 view = controller.board(controller.session_id, {'team': None, 'position': None})
             results[draft] = {
                 'state': fingerprint(state),  # Includes picks, every roster and the available pool.
+                'board_version': view['board']['board_version'],
                 'board': fingerprint(view['board']),
                 'displays': displays.hexdigest(),
             }
@@ -93,7 +95,8 @@ def inspect_copy(folder, version):
 def staged(parent, kind):
     parent = Path(parent)
     require(parent.is_dir())
-    final = parent / f'DraftCompass-{kind}-{uuid4().hex}'
+    stamp = datetime.now().strftime('%Y-%m-%d_%H%M%S')
+    final = parent / f'DraftCompass-{kind}-{stamp}-{uuid4().hex[:12]}'
     with TemporaryDirectory(dir=parent, prefix='.draftcompass-partial-') as tmp:
         folder = Path(tmp) / 'pending'
         (folder / 'packs').mkdir(parents=True)
@@ -110,7 +113,8 @@ def back_up(path, packs, parent):
         # Both the reference and the replay use this immutable point in time.
         reference = {}
         for pin, drafts in inventory(frozen).items():
-            require(pin in packs)
+            if pin not in packs or not packs[pin].is_file():
+                raise InvalidRequest(f'Backup needs {pin}. Choose that data pack and try again.')
             with closing(PackSnapshot(packs[pin])) as pack:
                 reference.update(evidence(frozen, drafts, pack))
                 snapshot(pack.db, folder / 'packs' / f'datapack-{pin}.sqlite')
@@ -131,21 +135,45 @@ def check_location(path):
         require(not ancestor.name.startswith('.draftcompass-partial-'))
 
 
-def restore(source, parent):
+def contents(folder):
+    return [p for p in folder.iterdir()
+            if not (p.name.lower() in ('desktop.ini', 'thumbs.db') and p.is_file() and not p.is_symlink())]
+
+
+def compare_manifest(actual, saved):
+    require(isinstance(saved.get('drafts'), dict))
+    skipped = False
+    for draft, current in actual['drafts'].items():
+        prior = saved['drafts'].get(draft)
+        require(isinstance(prior, dict))
+        # Early format-1 backups predate the explicit board version.
+        prior.setdefault('board_version', 1)
+        require(type(prior['board_version']) is int and prior['board_version'] > 0)
+        require(isinstance(prior.get('board'), str) and re.fullmatch('[a-f0-9]{64}', prior['board']))
+        if prior['board_version'] != current['board_version']:
+            skipped = True
+            for key in ('board', 'board_version'):
+                del prior[key], current[key]
+    require(encode(actual) == encode(saved))
+    return skipped
+
+
+def restore(source, parent, *, notices=None):
     source = plain(Path(source))
     check_location(source.resolve())
-    require({p.name for p in source.iterdir()} == {WORKSPACE, 'packs', MANIFEST, 'manifest.sha256'})
+    require({p.name for p in contents(source)} == {WORKSPACE, 'packs', MANIFEST, 'manifest.sha256'})
     raw = plain(source / MANIFEST).read_bytes()
-    require(sha256(raw).hexdigest() == plain(source / 'manifest.sha256').read_text(encoding='ascii'))
+    require(sha256(raw).hexdigest().encode('ascii') == plain(source / 'manifest.sha256').read_bytes())
     try:
         manifest = json.loads(raw)
     except (ValueError, RecursionError) as error:
         raise DataError('Invalid backup manifest') from error
+    require(encode(manifest) == raw)
     require(isinstance(manifest, dict) and isinstance(manifest.get('app_version'), str))
     require(re.fullmatch(r'\d+\.\d+\.\d+', manifest['app_version']) and isinstance(manifest.get('files'), dict))
     with staged(parent, 'restored') as (folder, final):
         files = [plain(source / WORKSPACE)]
-        for file in plain(source / 'packs').iterdir():
+        for file in contents(plain(source / 'packs')):
             require(PACK_FILE.fullmatch(file.name))
             files.append(plain(file))
         require({f.relative_to(source).as_posix() for f in files} == set(manifest["files"]))
@@ -156,5 +184,7 @@ def restore(source, parent):
             copy = folder / relative
             shutil.copyfile(file, copy)
             require(hash_file(copy) == manifest['files'].get(relative.as_posix()))
-        require(encode(inspect_copy(folder, manifest['app_version'])) == raw)
+        skipped = compare_manifest(inspect_copy(folder, manifest['app_version']), manifest)
+    if skipped and notices is not None:
+        notices.append('Board comparison skipped for changed board formats. Picks, rosters, pool and displays verified.')
     return final

@@ -126,4 +126,6 @@ as a comparison, never as a substitute for the installed Windows test.
 
 Return to Drafts, choose **Back up**, then select a private local destination outside Git and synced folders. Keep the whole new DraftCompass-backup folder together. It contains names, the workspace, all pinned packs, a versioned manifest and a checksum. The checksums catch damage. Use only your own trusted copies. Separate timing logs, caller files, raw data and unpinned packs are outside this backup.
 
+If the board format changed, Restore explicitly reports skipping that board comparison. File hashes, picks, rosters, available players and stored displays must still match.
+
 On the other PC, choose **Restore**, select that backup folder, then choose a destination. The app verifies and replays every draft, compares picks, rosters, available players, boards and display history to the snapshot fingerprints, then opens a new DraftCompass-restored folder. To reopen later, select its workspace.sqlite. Keep the adjacent packs directory. Nothing is merged into an existing workspace. If interrupted, leave any .draftcompass-partial- folder alone and retry from the original backup.

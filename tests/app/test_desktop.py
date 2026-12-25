@@ -742,3 +742,38 @@ def test_interrupted_before_publication(saved, tmp_path, monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         backup.restore(folder, dest)
     assert not list(dest.iterdir())
+
+
+def test_restore_cross_version_checks_and_windows_metadata(saved, tmp_path, monkeypatch):
+    from draftcompass.app import backup
+
+    pins = {show_draft(*saved)['pack_id']: saved[2]}
+    folder = backup.back_up(saved[0], pins, tmp_path)
+    (folder / 'desktop.ini').touch()
+    (folder / 'packs' / 'Thumbs.db').touch()
+    assert backup.restore(folder, tmp_path).is_dir()
+    original = DraftController.board
+    version_change = False
+
+    def evolved(*args, **kwargs):
+        view = original(*args, **kwargs)
+        view['board']['future_field'] = True
+        if version_change:
+            view['board']['board_version'] += 1
+        return view
+
+    monkeypatch.setattr(DraftController, 'board', evolved)
+    with pytest.raises(DataError):
+        backup.restore(folder, tmp_path)
+    version_change = True
+    notices = []
+    restored = backup.restore(folder, tmp_path, notices=notices)
+    assert restored.is_dir() and 'Board comparison skipped' in notices[0]
+    assert not (restored / 'desktop.ini').exists()
+    file = folder / backup.MANIFEST
+    data = json.loads(file.read_bytes())
+    data['drafts']['demo']['state'] = '0'*64
+    file.write_bytes(backup.encode(data))
+    (folder / 'manifest.sha256').write_text(backup.hash_file(file))
+    with pytest.raises(DataError):
+        backup.restore(folder, tmp_path)
