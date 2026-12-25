@@ -27,24 +27,26 @@ def test_headless_bundle_without_window(assets, tmp_path):
     assert result['pick'] == 1
 
 
-def test_startup_error_reports_path_and_preserves_exception(tmp_path, monkeypatch):
+@pytest.mark.parametrize("failure", [OSError("example WinForms startup error"),
+                                     DataError("Timed out waiting for WebView2 initialization.")])
+def test_startup_error_reports_path_and_preserves_exception(tmp_path, monkeypatch, failure):
     monkeypatch.setattr(windows, 'platform', SimpleNamespace(system=lambda: 'Windows', machine=lambda: 'AMD64'))
     monkeypatch.setattr(windows, 'NamedTemporaryFile', partial(NamedTemporaryFile, dir=tmp_path))
 
     def failed_window(*_):
         windows.LOG.info('Loading WinForms and checking the WebView2 renderer')
         logging.getLogger('pywebview').error('pythonnet could not load')
-        raise OSError('example WinForms startup error')
+        raise failure
 
     monkeypatch.setattr(windows, '_open_window', failed_window)
     with pytest.raises(DataError, match='See the startup log') as error:
-        windows.show_window('<html></html>')
+        windows.show_window(lambda: ('<html></html>', None))
     log, = tmp_path.glob('DraftCompass-startup-*.log')
     assert str(log) in str(error.value)
     text = log.read_text(encoding='utf-8')
     assert 'Loading WinForms' in text
     assert 'pythonnet could not load' in text
-    assert 'OSError: example WinForms startup error' in text
+    assert str(failure) in text
 
 
 def test_embed_local_data_as_inert_json(assets):

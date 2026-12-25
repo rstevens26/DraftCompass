@@ -41,20 +41,21 @@ def show_window(html, bridge=None, *, bind_picker=None):
         old_level = LOG.level
         LOG.setLevel(logging.INFO)
         root_log.addHandler(handler)
+        bootstrapping = callable(html)
         try:
             # Explicit draft bootstrap, bridge calls and teardown must share SQLite's owner thread.
             with ThreadPoolExecutor(max_workers=1) as worker:
                 try:
-                    if callable(html):
+                    if bootstrapping:
                         html, bridge = worker.submit(html).result()
+                        bootstrapping = False
                     _open_window(html, bridge, bind_picker, worker)
                 finally:
                     if bridge:
                         worker.submit(bridge.close).result()
-        except DataError:
-            # Preserve actionable draft and pack diagnostics from the worker.
-            raise
         except Exception as exc:
+            if bootstrapping and isinstance(exc, DataError):
+                raise
             LOG.exception('DraftCompass window startup failed')
             raise DataError(f'DraftCompass could not open its Windows window. See the startup log at {log.name}.') from exc
         finally:
