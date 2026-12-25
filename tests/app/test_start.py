@@ -55,10 +55,10 @@ def test_opening_draft_uses_known_inputs_and_invalidates_previous_session(assets
         assert not bridge.board(opened['session'], {'team': None, 'position': None})['ok']
 
 
-def start_page(browser, assets, bridge, *, pause_first_acknowledgment=False):
+def start_page(browser, assets, bridge, *, pause_first_acknowledgment=False, width=960, height=600, scale=1):
     template = (assets / 'desktop.html').read_text(encoding='utf-8')
     procedures = {method.__name__: method for method in bridge.methods()}
-    page = browser.new_page(offline=True, viewport={'width': 960, 'height': 600})
+    page = browser.new_page(offline=True, viewport={'width': width, 'height': height}, device_scale_factor=scale)
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.expose_function('dispatchLocal', lambda packet: {'id': packet[2], 'response': procedures[packet[0]](*packet[1])})
@@ -236,3 +236,80 @@ def test_sample_can_be_played_offline_and_new_sample_requires_confirmation(asset
             expect(page.locator('#pick-number')).to_have_text('1')
             assert draft_count(sample.workspace_path) == 2 and not errors
         browser.close()
+
+
+def visible_board_rows(page):
+    return page.evaluate('''() => {
+        const bounds = selector => document.querySelector(selector).getBoundingClientRect();
+        const top = Math.max(0, bounds('.rankings-table thead th').bottom);
+        const bottom = Math.min(innerHeight, bounds('.table-wrap').bottom, bounds('footer').top);
+        const visible = rect => rect.width > 0 && rect.height > 0 && rect.left >= 0 &&
+            rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
+        return {
+            controls: ['#entry-query', '#confirm-pick'].every(selector => visible(bounds(selector))),
+            rows: Array.from(document.querySelectorAll('.player-row')).filter(row => {
+                const rect = row.getBoundingClientRect();
+                return visible(rect) && rect.top >= top - 1 && rect.bottom <= bottom;
+            }).length
+        };
+    }''')
+
+
+def test_maximized_resume_search_and_keyboard_pick(assets, tmp_path):
+    playwright = pytest.importorskip('playwright.sync_api')
+    expect = playwright.expect
+    workspace_path = tmp_path / 'work.sqlite'
+    copyfile(assets / 'demo-workspace.sqlite', workspace_path)
+    with (
+        closing(StartBridge(workspace_path, tmp_path / 'packs')) as bridge,
+        playwright.sync_playwright() as runtime,
+    ):
+        bridge.bind_picker(lambda: assets / 'demo-pack.sqlite')
+        browser = runtime.chromium.launch(executable_path=os.environ.get('DRAFTCOMPASS_TEST_CHROMIUM'))
+        page, errors = start_page(browser, assets, bridge, width=1536, height=790, scale=1.25)
+        title = page.locator('#start-title')
+        expect(title).to_be_focused()
+        expect(title).to_have_css('outline-style', 'none')
+        page.keyboard.press('Tab')
+        expect(page.locator('#start-workspace')).to_be_focused()
+        expect(page.locator('#start-workspace')).not_to_have_css('outline-style', 'none')
+        page.locator('#start-pack').press('Enter')
+        resume = page.get_by_role('button', name='Resume demo')
+        expect(resume).to_be_enabled()
+        resume.press('Enter')
+        search = page.locator('#entry-query')
+        matches = page.locator('#entry-matches')
+        expect(search).to_be_focused()
+        assert not page.evaluate('searchOpen')
+        expect(matches).to_be_hidden()
+        opened = visible_board_rows(page)
+        page.keyboard.type('Sample Passer')
+        expect(matches.get_by_role('option')).to_have_count(1)
+        expect(matches).to_contain_text('Sample Passer')
+        page.keyboard.press('Enter')
+        expect(page.locator('#confirm-pick')).to_be_focused()
+        expect(matches).to_be_hidden()
+        selected = visible_board_rows(page)
+        print('Resume demo:', opened, 'Selected:', selected)
+        page.keyboard.press('Enter')
+        expect(page.locator('#pick-dialog')).to_be_visible()
+        page.keyboard.press('Tab')
+        expect(page.locator('#record-pick')).to_be_focused()
+        page.keyboard.press('Enter')
+        expect(page.locator('#pick-number')).to_have_text('2')
+        expect(search).to_be_enabled()
+        search.focus()
+        assert not page.evaluate('searchOpen')
+        for key in ('ArrowUp', 'ArrowDown'):
+            page.keyboard.press(key)
+            expect(matches).to_be_visible()
+            page.keyboard.press('Escape')
+            expect(matches).to_be_hidden()
+        page.locator('#other-entry').click()
+        expect(search).to_be_focused()
+        expect(matches).to_be_visible()
+        page.keyboard.press('Escape')
+        assert not errors
+        browser.close()
+        for measurement in (opened, selected):
+            assert measurement['controls'] and measurement['rows'] >= 3, measurement

@@ -166,6 +166,7 @@ def build_desktop_shell(pilot):
     markup = markup.replace('  <footer>', '  <details id="pick-history"><summary>Pick history</summary><ol id="history-list"></ol></details>\n  <footer>', 1)
     markup = markup.replace('</head>', '''<style>
 #draft-start { width: min(720px, calc(100% - 32px)); margin: 20px auto; }
+#start-title:focus { outline: none; }
 #draft-start[hidden], #desktop-main[hidden], #return-to-drafts[hidden] { display: none; }
 .header-actions { display: flex; gap: 10px; align-items: center; }
 #draft-start section, #draft-start form, #draft-start details { margin-block: 18px; }
