@@ -92,8 +92,11 @@ def build_desktop_shell(pilot):
   <div class="start-actions">
     <button id="start-workspace" class="control" type="button">Open workspace…</button>
     <button id="start-pack" class="control" type="button">Choose data pack…</button>
+    <button id="start-backup" class="control" type="button">Back up…</button>
+    <button id="start-restore" class="control" type="button">Restore…</button>
     <button id="start-refresh" class="control" type="button">Refresh</button>
   </div>
+  <p>Keep private drafts local. Back up to a folder of your choice. To restore, choose the backup folder, then a destination for a new copy.</p>
   <p id="start-status" role="status"></p>
   <section aria-labelledby="resume-title">
     <h2 id="resume-title">Resume a draft</h2>

@@ -95,18 +95,21 @@ def _open_window(html, bridge, bind_picker, executor):
         stage = 'WebView2 initialization'
 
         if bind_picker:
-            def pick_file():
+            def pick_file(folder=False):
                 choices = []
 
                 def choose():
-                    paths = window.create_file_dialog(webview.FileDialog.OPEN, file_types=('SQLite files (*.sqlite;*.db)',))
+                    if folder:
+                        paths = window.create_file_dialog(webview.FileDialog.FOLDER)
+                    else:
+                        paths = window.create_file_dialog(webview.FileDialog.OPEN, file_types=('SQLite files (*.sqlite;*.db)',))
                     if paths:
                         choices.append(paths[0])
 
                 form.Invoke(Action(choose))
                 return choices[0] if choices else None
 
-            bind_picker(pick_file)
+            bind_picker(pick_file, lambda: pick_file(True))
 
         def fail(reason):
             timer.Stop()

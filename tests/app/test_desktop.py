@@ -420,6 +420,17 @@ def test_full_traded_draft_keyboard_search_other_correction_undo_and_restart(ass
             reporter.write_line(f'300 synthetic players, first 100 Record clicks, p95 {p95} ms (regression only)')
         browser.close()
 
+    from draftcompass.app.backup import back_up, restore
+    original = back_up(full_draft[0], {replay['pack_id']: full_draft[2]}, tmp_path)
+    moved = tmp_path / 'offline' / 'copy'
+    shutil.copytree(original, moved)
+    full_draft[0].unlink()
+    full_draft[2].unlink()
+    copy = restore(moved, tmp_path)
+    restored_pack, = (copy / 'packs').iterdir()
+    assert show_draft(copy / 'workspace.sqlite', full_draft[1], restored_pack) == replay
+    assert displays(copy / 'workspace.sqlite') == displays(moved / 'workspace.sqlite')
+
 
 def test_correction_search_and_undo_after_the_last_pick(assets, tmp_path, league_config):
     from draftcompass.draft.replay import new_draft
@@ -655,3 +666,79 @@ def test_timing_rejects_unrelated_display_and_private_fields(saved, tmp_path):
             assert not bridge.timing(sid, {**sample, **change})['ok']
         assert not (tmp_path / 'app-data' / 'timing').exists()
         assert bridge.timing(sid, sample)['ok']
+
+
+def test_backup_several_pins_and_concurrent_pick(full_draft, assets, tmp_path, monkeypatch):
+    from draftcompass.app import backup
+    from draftcompass.draft.replay import new_draft
+
+    path, draft, pack = full_draft
+    state = show_draft(*full_draft)
+    other = assets / 'demo-pack.sqlite'
+    pin = new_draft(path, state['version_id'], other, draft_id='another')['pack_id']
+    sources = {pin: other, state['pack_id']: pack}
+    original = backup.snapshot
+
+    def concurrent(db, target):
+        original(db, target)
+        if target.name == 'workspace.sqlite':
+            submit(path, draft, pack, 'pick_confirmed', 'first', 0, 1, state['next_pick']['team_id'], 'demo-1')
+
+    monkeypatch.setattr(backup, 'snapshot', concurrent)
+    folder = backup.back_up(path, sources, tmp_path)
+    assert events(path) == 1
+    assert len(list((folder / 'packs').iterdir())) == 2
+    first = backup.restore(folder, tmp_path)
+    second = backup.restore(folder, tmp_path)
+    assert first != second and events(first / 'workspace.sqlite') == events(second / 'workspace.sqlite') == 0
+    for name in (draft, 'another'):
+        before = state if name == draft else show_draft(path, name, other)
+        assert show_draft(first / 'workspace.sqlite', name, first / 'packs' / f"datapack-{before['pack_id']}.sqlite") == before
+
+
+@pytest.mark.parametrize('damage', ['missing', 'pack', 'workspace', 'manifest', 'extra', 'replay'])
+def test_damaged_restore_never_publishes(saved, tmp_path, damage):
+    from draftcompass.app import backup
+
+    dest = tmp_path / 'dest'
+    dest.mkdir()
+    pin = show_draft(*saved)['pack_id']
+    folder = backup.back_up(saved[0], {pin: saved[2]}, tmp_path)
+    pack, = (folder / 'packs').iterdir()
+    if damage == 'missing':
+        pack.unlink()
+    elif damage == 'pack':
+        pack.write_bytes(b'changed')
+    elif damage == 'workspace':
+        (folder / backup.WORKSPACE).write_bytes(b'incomplete')
+    elif damage == 'extra':
+        (folder / 'workspace.sqlite-wal').touch()
+    else:
+        file = folder / backup.MANIFEST
+        data = json.loads(file.read_bytes())
+        data['drafts']['demo']['displays'] = 'incorrect'
+        file.write_bytes(backup.encode(data))
+        if damage == 'replay':
+            (folder / 'manifest.sha256').write_text(backup.hash_file(file))
+    with pytest.raises(DataError):
+        backup.restore(folder, dest)
+    assert not list(dest.iterdir())
+
+
+def test_interrupted_before_publication(saved, tmp_path, monkeypatch):
+    from draftcompass.app import backup
+
+    dest = tmp_path / 'dest'
+    dest.mkdir()
+    pins = {show_draft(*saved)['pack_id']: saved[2]}
+    folder = backup.back_up(saved[0], pins, tmp_path)
+
+    def interrupt(*args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(backup, 'inspect_copy', interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        backup.back_up(saved[0], pins, dest)
+    with pytest.raises(KeyboardInterrupt):
+        backup.restore(folder, dest)
+    assert not list(dest.iterdir())

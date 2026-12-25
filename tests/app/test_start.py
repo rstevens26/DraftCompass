@@ -313,3 +313,26 @@ def test_maximized_resume_search_and_keyboard_pick(assets, tmp_path):
         browser.close()
         for measurement in (opened, selected):
             assert measurement['controls'] and measurement['rows'] >= 3, measurement
+
+
+def test_local_backup_restore_picker(assets, tmp_path):
+    playwright = pytest.importorskip('playwright.sync_api')
+    path = tmp_path / 'work.sqlite'
+    copyfile(assets / 'demo-workspace.sqlite', path)
+    with closing(StartBridge(path, tmp_path / 'packs')) as bridge, playwright.sync_playwright() as runtime:
+        folders = [tmp_path]
+        bridge.bind_picker(lambda: assets / 'demo-pack.sqlite', lambda: folders.pop(0))
+        browser = runtime.chromium.launch(executable_path=os.environ.get('DRAFTCOMPASS_TEST_CHROMIUM'))
+        page, errors = start_page(browser, assets, bridge)
+        page.locator('#start-pack').click()
+        page.locator('#start-backup').click()
+        playwright.expect(page.locator('#start-status')).to_contain_text('Backup verified')
+        backup, = tmp_path.glob('DraftCompass-backup-*')
+        folders.extend([backup, tmp_path])
+        page.locator('#start-restore').click()
+        playwright.expect(page.locator('#start-status')).to_contain_text('Restored and opened')
+        assert bridge._path != path and path.exists()
+        page.get_by_role('button', name='Resume demo').click()
+        playwright.expect(page.locator('#pick-number')).to_have_text('1')
+        assert not errors
+        browser.close()
