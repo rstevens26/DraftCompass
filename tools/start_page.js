@@ -126,7 +126,7 @@ if (bootstrap.startup) {
         const result = await startAction(method, bootstrap.startup, catalog.catalog_id);
         if (result?.catalog) renderStartChoices(result.catalog);
         const label = result?.catalog ? "Restored and opened" : "Backup verified";
-        text("#start-status", result ? label + " · " + result.folder + " " + result.notice : "Canceled.");
+        text("#start-status", result ? label + " · " + result.folder : "Canceled.");
       });
     });
   }

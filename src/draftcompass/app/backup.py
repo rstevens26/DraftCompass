@@ -142,7 +142,6 @@ def contents(folder):
 
 def compare_manifest(actual, saved):
     require(isinstance(saved.get('drafts'), dict))
-    skipped = False
     for draft, current in actual['drafts'].items():
         prior = saved['drafts'].get(draft)
         require(isinstance(prior, dict))
@@ -151,14 +150,12 @@ def compare_manifest(actual, saved):
         require(type(prior['board_version']) is int and prior['board_version'] > 0)
         require(isinstance(prior.get('board'), str) and re.fullmatch('[a-f0-9]{64}', prior['board']))
         if prior['board_version'] != current['board_version']:
-            skipped = True
-            for key in ('board', 'board_version'):
-                del prior[key], current[key]
+            raise InvalidRequest('This backup needs a compatible board format. Nothing was restored. '
+                                 'Use the original compatible DraftCompass version.')
     require(encode(actual) == encode(saved))
-    return skipped
 
 
-def restore(source, parent, *, notices=None):
+def restore(source, parent):
     source = plain(Path(source))
     check_location(source.resolve())
     require({p.name for p in contents(source)} == {WORKSPACE, 'packs', MANIFEST, 'manifest.sha256'})
@@ -184,7 +181,5 @@ def restore(source, parent, *, notices=None):
             copy = folder / relative
             shutil.copyfile(file, copy)
             require(hash_file(copy) == manifest['files'].get(relative.as_posix()))
-        skipped = compare_manifest(inspect_copy(folder, manifest['app_version']), manifest)
-    if skipped and notices is not None:
-        notices.append('Board comparison skipped for changed board formats. Picks, rosters, pool and displays verified.')
+        compare_manifest(inspect_copy(folder, manifest['app_version']), manifest)
     return final
