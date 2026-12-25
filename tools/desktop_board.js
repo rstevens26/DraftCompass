@@ -41,7 +41,10 @@ let searchOpen = false;
 function rpc(method, ...args) {
   return new Promise((resolve, reject) => {
     const id = ++requestId;
-    const timer = window.setTimeout(() => {
+    // A native dialog can remain open while the user picks folders. Do not
+    // abandon an in-flight restore and let the catalog diverge from the app.
+    const picking = ["choose_pack", "choose_workspace", "backup", "restore"].includes(method);
+    const timer = picking ? null : window.setTimeout(() => {
       pending.delete(id);
       reject(new Error("DraftCompass did not respond."));
     }, 15000);
