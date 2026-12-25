@@ -169,31 +169,6 @@ def test_browser_keyboard_confirms_through_real_controller(assets, saved):
         browser.close()
 
 
-@pytest.fixture
-def full_draft(assets, tmp_path, league_config):
-    from draftcompass.data.pack import canonical_digest
-    from draftcompass.draft.replay import new_draft
-    from draftcompass.league.config import import_config
-
-    pack = tmp_path / 'full-pack.sqlite'
-    shutil.copyfile(assets / 'demo-pack.sqlite', pack)
-    with closing(sqlite3.connect(pack)) as conn:
-        for rank in range(9, 301):
-            uid = f'fixture-{rank:03}'
-            name = f'Fixture Player {rank:03}' if rank != 221 else 'Unranked Fixture Prospect'
-            conn.execute("INSERT INTO player VALUES (?, 'player', ?, 'RB', NULL, NULL, NULL)", (uid, name))
-            if rank != 221:
-                conn.execute("INSERT INTO adp_entry VALUES ('demo-adp', ?, ?, ?, NULL, NULL, NULL, NULL, NULL, ?, 'DET', 'RB')",
-                             (uid, rank, str(rank), name))
-        digest = canonical_digest(conn)
-        conn.execute('UPDATE data_pack SET pack_id = ?, digest = ?', (f'dp-{digest[:12]}', digest))
-        conn.commit()
-    workspace = tmp_path / 'full-workspace.sqlite'
-    version = import_config(workspace, league_config)['version_id']
-    new_draft(workspace, version, pack, kind='practice', draft_id='full-draft')
-    return workspace, 'full-draft', pack
-
-
 def launch_board(browser, template, saved, messages, *, width=960, height=700, scale=1):
     page = browser.new_page(offline=True, viewport={'width': width, 'height': height}, device_scale_factor=scale)
     controller = DraftController(*saved)
@@ -421,6 +396,18 @@ def test_full_traded_draft_keyboard_search_other_correction_undo_and_restart(ass
         browser.close()
 
     from draftcompass.app.backup import back_up, restore
+    from draftcompass.app.mock_check import check_log, desktop_history
+    from draftcompass.data.pack import PackSnapshot
+    from draftcompass.league.workspace import workspace
+    with workspace(full_draft[0]) as db, closing(PackSnapshot(full_draft[2])) as pack:
+        ready, clicks, durations = desktop_history(db, full_draft[1], pack, samples)
+        assert len(clicks) == len(durations) == 219 and len(ready[-1][1]) == 216
+        assert sorted(durations[:100])[94] == p95
+        partial = tmp_path / 'caller-partial.json'
+        partial.write_text(json.dumps({'run': samples[0]['run'], 'events': [{'kind': 'pick'}]}))
+        assert f'p95 {sorted(durations[:24])[22]} ms' in check_log(full_draft[0], full_draft[1], pack, partial)
+        with pytest.raises(InvalidRequest, match='displayed board'):
+            desktop_history(db, full_draft[1], pack, [*samples[:-1], dict(samples[-1], display='wrong')])
     original = back_up(full_draft[0], {replay['pack_id']: full_draft[2]}, tmp_path)
     moved = tmp_path / 'offline' / 'copy'
     shutil.copytree(original, moved)

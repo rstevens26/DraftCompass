@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>DraftCompass · Practice caller</title>
+<style>
+  body { margin: 6vh auto; padding: 0 1rem; max-width: 45rem; background: #102334; color: #edf5fb; font: 17px/1.5 system-ui }
+  h1 { margin: .2em 0; font-size: 2rem }
+  h2, strong { color: #8ce6c4 }
+  section { border-top: 1px solid #456174; padding: 1rem 0 }
+  button, input, select { font: inherit; padding: .5rem; max-width: 100%; margin: .25rem 0; border: none; border-radius: .35rem }
+  button { background: #8ce6c4; color: #102334; cursor: pointer; font-weight: 600 }
+  button:disabled { opacity: .5; cursor: default }
+  label { display: block; margin-block: .6rem }
+  #call { min-height: 3rem; font-size: 1.4rem }
+  #player { width: 100% }
+  #close { background: #ffd09c }
+</style>
+<header><strong>DRAFTCOMPASS · PRACTICE</strong><h1 id="title"></h1></header>
+<section id="setup">
+  Keep this file private. Leave the caller open beside the app. Open your empty practice draft first.
+  <label>Seconds between calls <input id="pace" type="number" min="10" max="30" value="20"></label>
+  <label>Voice <select id="voice"><option value="">Text only</option></select></label>
+  <button id="test">Test local voice</button>
+  <label><input id="heard" type="checkbox" disabled> I heard the test with networking off.</label>
+  <label id="readerLabel"><input id="reader" type="checkbox"> A helper will read each call aloud from this screen while I look away.</label>
+  <p id="conditions"></p>
+  <button id="start">Start practice</button>
+</section>
+<section id="room" hidden>
+  <strong id="progress"></strong><div id="call" aria-live="off"></div>
+  <button id="repeat" disabled>Repeat last call</button>
+  <button id="pause">Take break</button>
+  <button id="close">Mark forced close now</button>
+  <section id="turn" hidden>
+    <h2>Your turn</h2>Record your pick in DraftCompass first, then select that player here.
+    <label>Find player <input id="find" autocomplete="off"></label>
+    <select id="player" aria-label="Available players" size="5"></select>
+    <button id="tell">I recorded this player</button>
+  </section>
+  <p><button id="save">Save local log</button></p>
+</section>
+<p role="status" id="status"></p>
+<script id="inputs" type="application/json">CALLER_DATA</script>
+<script>
+"use strict";
+const get = id => document.getElementById(id);
+const cfg = JSON.parse(get("inputs").textContent);
+const trouble = cfg.mock === 2;
+const synth = window.speechSynthesis;
+const events = [], picks = [], used = new Set();
+const opponents = cfg.order.flatMap((team, i) => team === cfg.mine ? [] : [i+1]);
+const wrong = opponents[5], taken = opponents[12], other = opponents[2];
+let voice, timer, running = false, paused = false, last = "", speaking = false;
+let rng = cfg.seed, pace, correctionDone = false, undoDone = false, otherDone = false;
+const statusText = text => get("status").textContent = text;
+const log = (kind, fields={}) => events.push({kind, at:Date.now(), ...fields});
+get("title").textContent = "Mock " + cfg.mock + " · Seed " + cfg.seed;
+get("pause").hidden = trouble;
+get("close").hidden = get("readerLabel").hidden = !trouble;
+get("conditions").textContent = trouble ?
+  "Start after Mock 1 passes. Use a different seed. Back up and restore first. Stay offline on battery. Mark the close just before ending the app in Task Manager. Resume while calls continue." :
+  "Take one planned break. Use Other for the marked pick. Text-only mode is for untimed practice.";
+function voices() {
+  if (running || speaking) return;
+  const selected = get("voice").value;
+  const local = synth?.getVoices().filter(v => v.localService === true) || [];
+  get("voice").replaceChildren(new Option("Text only", ""), ...local.map(v => new Option(v.name, v.voiceURI)));
+  get("voice").value = local.some(v => v.voiceURI === selected) ? selected : "";
+  get("test").disabled = !local.length;
+}
+voices();
+synth?.addEventListener("voiceschanged", voices);
+get("voice").onchange = () => {
+  get("heard").checked = false;
+  get("heard").disabled = true;
+  voice = null;
+};
+function say(text, done) {
+  if (!voice) return done(true);
+  if (!voice.localService || !synth.getVoices().some(v => v === voice && v.localService)) return done(false);
+  const line = new SpeechSynthesisUtterance(text);
+  line.voice = voice;
+  speaking = true;
+  let settled = false;
+  const finish = ok => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(limit);
+    speaking = false;
+    done(ok);
+  };
+  const limit = setTimeout(() => { synth.cancel(); finish(false); }, 20000);
+  line.onend = () => finish(true);
+  line.onerror = () => finish(false);
+  try { synth.speak(line); } catch { finish(false); }
+}
+get("test").onclick = () => {
+  if (speaking) return;
+  voice = synth?.getVoices().find(v => v.localService === true && v.voiceURI === get("voice").value);
+  if (!voice) return statusText("Select a local voice first.");
+  get("heard").checked = false;
+  get("voice").disabled = true;
+  say("Draft Compass. Test pick number one.", ok => {
+    get("voice").disabled = false;
+    get("heard").disabled = !ok;
+    statusText(ok ? "Confirm you heard the test." : "Voice unavailable. Choose text or a different voice.");
+  });
+};
+function available() { return cfg.players.filter(p => !used.has(p.uid)); }
+function choose(pool) {
+  rng = (Math.imul(1664525, rng) + 1013904223) >>> 0;
+  return pool[Math.floor((rng / 4294967296) ** 2 * Math.min(6, pool.length))];
+}
+function schedule() {
+  if (!paused && running) timer = setTimeout(next, pace);
+}
+function next() {
+  if (!running || paused) return;
+  if (speaking) { timer = setTimeout(next, 100); return; }
+  const n = picks.length + 1, team = cfg.order[n-1];
+  const correcting = trouble && !correctionDone && n-1 === wrong;
+  const undoing = trouble && !undoDone && n-1 === taken;
+  if (!correcting && !undoing && n > cfg.order.length) {
+    running = false;
+    log("end");
+    get("progress").textContent = "Draft complete · Save the log";
+    get("pause").disabled = get("close").disabled = true;
+    return;
+  }
+  if (!correcting && !undoing && team === cfg.mine) {
+    log("turn", {n});
+    get("progress").textContent = "Pick " + n + " · " + cfg.teams[team];
+    get("turn").hidden = false;
+    get("pause").disabled = true;
+    get("find").value = "";
+    search();
+    get("find").focus();
+    return;
+  }
+  const previous = picks.at(-1);
+  const pool = available();
+  const markOther = !trouble && n === other && !otherDone;
+  const player = undoing ? previous.player :
+    markOther ? (pool.find(p => p.rank === null) || pool[Math.min(12,pool.length-1)]) : choose(pool);
+  const number = correcting || undoing ? n-1 : n;
+  const owner = cfg.order[number-1];
+  const kind = correcting ? "correct" : undoing ? "undo" : "pick";
+  const prefix = correcting ? "Correction. " : undoing ? "Take back " : markOther ? "Use Other. " : "";
+  last = prefix + "Pick " + number + ", " + cfg.teams[owner] + ", " + player.name + ", " + player.position;
+  get("progress").textContent = "Pick " + number + " of " + cfg.order.length;
+  get("call").textContent = trouble && voice ? "Listen for the pick." : last;
+  get("repeat").disabled = true;
+  say(last, ok => {
+    if (!ok) {
+      log("voiceError");
+      statusText("Local speech failed. Continue as text practice only.");
+      voice = null;
+      get("call").textContent = last;
+    }
+    if (correcting || undoing) used.delete(picks.pop().player.uid);
+    if (!undoing) { picks.push({player}); used.add(player.uid); }
+    log(kind, {n:number, team:owner, uid:player.uid, other:markOther});
+    correctionDone ||= correcting;
+    undoDone ||= undoing;
+    otherDone ||= markOther;
+    get("repeat").disabled = false;
+    if (trouble && ((!correctionDone && number === wrong) || (!undoDone && number === taken))) schedule();
+    else if (cfg.order[picks.length] === cfg.mine || picks.length === cfg.order.length) next();
+    else schedule();
+  });
+}
+function search() {
+  const term = get("find").value.trim().toLowerCase();
+  const options = available().map(p => new Option(p.name + " · " + p.position + " · " + p.uid, p.uid));
+  get("player").replaceChildren(...options.filter(o => o.text.toLowerCase().includes(term)));
+  get("player").selectedIndex = -1;
+}
+get("find").oninput = search;
+get("tell").onclick = () => {
+  if (get("turn").hidden || !running) return;
+  const player = available().find(p => p.uid === get("player").value);
+  if (!player) return statusText("Choose your player first.");
+  const n = picks.length + 1;
+  log("mine",{n, team:cfg.mine, uid:player.uid});
+  picks.push({player});
+  used.add(player.uid);
+  get("turn").hidden = true;
+  get("pause").disabled = events.some(e => e.kind === "resume");
+  statusText("");
+  get("progress").textContent = "Recorded pick " + n;
+  if (cfg.order[picks.length] === cfg.mine || picks.length === cfg.order.length) next();
+  else schedule();
+};
+get("repeat").onclick = () => {
+  if (!running || speaking || !last) return;
+  log("repeat");
+  get("call").textContent = last;
+  say(last, ok => { if (!ok) log("voiceError"); });
+};
+get("pause").onclick = () => {
+  if (trouble || speaking || !running) return;
+  paused = !paused;
+  log(paused ? "pause" : "resume");
+  clearTimeout(timer);
+  get("pause").textContent = "Resume calls";
+  if (!paused) { get("pause").disabled = true; schedule(); }
+};
+get("close").onclick = () => {
+  if (!trouble || !running || get("close").disabled) return;
+  log("close");
+  get("close").disabled = true;
+  statusText("Close marked. End DraftCompass now, then reopen and resume.");
+};
+get("start").onclick = () => {
+  if (running || speaking || events.length) return;
+  pace = get("pace").valueAsNumber * 1000;
+  if (!(pace >= 10000 && pace <= 30000)) return statusText("Choose 10 to 30 seconds.");
+  if (get("voice").value && (!voice || !get("heard").checked)) return statusText("Test and confirm the local voice offline.");
+  if (!voice && trouble && !get("reader").checked) return statusText("Mock 2 needs a local voice or a reader.");
+  if (get("voice").value === "") voice = null;
+  running = true;
+  get("setup").hidden = true;
+  get("room").hidden = false;
+  statusText("");
+  log("start", {pace, mode:voice ? "speech" : trouble ? "reader" : "text"});
+  next();
+};
+get("save").onclick = () => {
+  const {version, run, pack, league, mock, seed} = cfg;
+  const blob = new Blob([JSON.stringify({version,run,pack,league,mock,seed,events})], {type:"application/json"});
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "DraftCompass-log-" + run.slice(0,12) + ".json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+</script>
+</html>

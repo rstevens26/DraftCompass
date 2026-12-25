@@ -15,3 +15,6 @@ DraftCompass-restored-*/
 .draftcompass-partial-*/
 draftcompass-backup.json
 manifest.sha256
+DraftCompass-caller-*.html
+DraftCompass-log-*.json
+/timing/

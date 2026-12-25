@@ -95,12 +95,14 @@ def _open_window(html, bridge, bind_picker, executor):
         stage = 'WebView2 initialization'
 
         if bind_picker:
-            def pick_file(folder=False):
+            def pick_file(folder=False, *, log=False):
                 choices = []
 
                 def choose():
                     if folder:
                         paths = window.create_file_dialog(webview.FileDialog.FOLDER)
+                    elif log:
+                        paths = window.create_file_dialog(webview.FileDialog.OPEN, file_types=('Caller logs (*.json)',))
                     else:
                         paths = window.create_file_dialog(webview.FileDialog.OPEN, file_types=('SQLite files (*.sqlite;*.db)',))
                     if paths:
