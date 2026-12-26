@@ -2,10 +2,10 @@
 
 from contextlib import ExitStack, closing
 from pathlib import Path
-import re
 import sqlite3
 from uuid import uuid4
 
+from draftcompass.app.backup import MANIFEST, PACK_FILE, WORKSPACE, back_up, check_location, restore
 from draftcompass.app.controller import DraftBridge, DraftController, InvalidRequest, string_argument
 from draftcompass.app.instance import workspace_instance
 from draftcompass.data.inputs import DataError, data_directory
@@ -13,7 +13,6 @@ from draftcompass.data.pack import PackSnapshot, open_pack
 from draftcompass.draft.replay import new_draft
 from draftcompass.league.workspace import default_workspace, workspace
 
-PACK_FILE = re.compile(r'datapack-(dp-[a-f0-9]{12})\.sqlite')
 FILTERS = {'team': None, 'position': None}
 
 
@@ -47,8 +46,10 @@ class StartBridge(DraftBridge):
         self._opened = None
         self._lock = ExitStack()
         self._pick_file = None
+        self._pick_folder = None
 
-    def bind_picker(self, pick_file):
+    def bind_picker(self, pick_file, pick_folder=None):
+        self._pick_folder = pick_folder
         self._pick_file = pick_file
 
     def close(self):
@@ -57,7 +58,8 @@ class StartBridge(DraftBridge):
         self._lock.close()
 
     def methods(self):
-        return (*super().methods(), self.drafts, self.choose_workspace, self.choose_pack, self.start, self.start_sample, self.home)
+        return (*super().methods(), self.drafts, self.choose_workspace, self.choose_pack, self.start, self.start_sample,
+                self.home, self.backup, self.restore)
 
     def _start_action(self, action, *args):
         try:
@@ -76,8 +78,10 @@ class StartBridge(DraftBridge):
     def _list(self, startup_id):
         self._require_start(startup_id)
         packs = {}
-        if self._packs_dir.is_dir():
-            for path in sorted(self._packs_dir.iterdir()):
+        for directory in (self._packs_dir, self._path.parent / "packs"):
+            if not directory.is_dir():
+                continue
+            for path in sorted(directory.iterdir()):
                 match = PACK_FILE.fullmatch(path.name)
                 if match and path.is_file():
                     packs[match[1]] = path
@@ -103,6 +107,9 @@ class StartBridge(DraftBridge):
         if choice is None:
             return None
         path = Path(choice).resolve()
+        check_location(path)
+        if any((parent / MANIFEST).exists() for parent in path.parents):
+            raise InvalidRequest('Use Restore to open a backup in a new folder.')
         if self._sample and path.is_relative_to(self._sample.folder):
             raise InvalidRequest('Open the fictional files through Sample practice.')
         if kind == 'workspace':
@@ -127,6 +134,47 @@ class StartBridge(DraftBridge):
         self._require_start(startup_id)
         if catalog_id != self._catalog_id or not catalog_id:
             raise InvalidRequest('Refresh the draft list before continuing.')
+
+    def _folder(self):
+        if not self._pick_folder:
+            raise InvalidRequest('The native folder picker is unavailable.')
+        choice = self._pick_folder()
+        if choice is None:
+            return None
+        path = Path(choice).resolve()
+        check_location(path)
+        if self._sample and path.is_relative_to(self._sample.folder):
+            raise InvalidRequest('Choose a folder outside Sample practice.')
+        return path
+
+    def _transfer(self, startup, catalog, restoring):
+        self._require_catalog(startup, catalog)
+        source = self._folder() if restoring else None
+        if restoring and source is None:
+            return None
+        parent = self._folder()
+        if parent is None:
+            return None
+        if any((p / MANIFEST).exists() for p in (parent, *parent.parents)):
+            raise InvalidRequest('Choose a destination outside the backup.')
+        notices = []
+        if restoring:
+            try:
+                folder = restore(source, parent, notices=notices)
+            except (ValueError, OSError, sqlite3.Error, RecursionError) as error:
+                raise InvalidRequest('Backup damaged or incomplete, or destination unavailable. '
+                                     'Nothing was replaced. Check the folder and try again.') from error
+            self._path = folder / WORKSPACE
+            self._selected_packs.clear()
+        else:
+            folder = back_up(self._path, self._packs, parent)
+        return {'folder': folder.name, 'notice': ' '.join(notices), 'catalog': self._list(startup) if restoring else None}
+
+    def backup(self, startup=None, catalog=None):
+        return self._start_action(self._transfer, startup, catalog, False)
+
+    def restore(self, startup=None, catalog=None):
+        return self._start_action(self._transfer, startup, catalog, True)
 
     def _activate(self, hold, path, draft_id, pack, request):
         controller = DraftController(path, draft_id, pack)

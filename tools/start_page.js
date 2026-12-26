@@ -19,6 +19,8 @@ function syncStartControls() {
     button.disabled = startBusy || !catalog.packs.includes(button.dataset.pack);
   }
   element("#start-new").disabled = startBusy || !catalog?.leagues.length || !catalog?.packs.length;
+  element("#start-backup").disabled = startBusy || !catalog?.workspace_ready;
+  element("#start-restore").disabled = startBusy || !catalog;
   homeButton.disabled = startBusy;
 }
 
@@ -115,6 +117,18 @@ if (bootstrap.startup) {
       const result = await startAction(method, bootstrap.startup);
       if (result) renderStartChoices(result);
     }));
+  }
+  for (const method of ["backup", "restore"]) {
+    element("#start-" + method).addEventListener("click", (event) => {
+      if (!event.isTrusted) return;
+      runStartAction(async () => {
+        text("#start-status", "Checking files and replaying drafts…");
+        const result = await startAction(method, bootstrap.startup, catalog.catalog_id);
+        if (result?.catalog) renderStartChoices(result.catalog);
+        const label = result?.catalog ? "Restored and opened" : "Backup verified";
+        text("#start-status", result ? label + " · " + result.folder + " " + result.notice : "Canceled.");
+      });
+    });
   }
   element("#start-refresh").addEventListener("click", showDraftStart);
   element("#new-draft").addEventListener("submit", (event) => {

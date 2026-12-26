@@ -10,3 +10,8 @@ dist/
 /packs/
 /reports/
 *.sqlite*
+DraftCompass-backup-*/
+DraftCompass-restored-*/
+.draftcompass-partial-*/
+draftcompass-backup.json
+manifest.sha256
