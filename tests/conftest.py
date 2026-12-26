@@ -21,7 +21,7 @@ def league_config():
     rules = json.loads((ROOT / "docs/data/beergoats-rules.json").read_text())
     snake = [f"{i:02}" for i in range(1, 13)]
     return {
-        **rules, "league_id": "mfl-9000", "league_name": "Synthetic BeerGoats rules", "season": 2026,
+        **rules, "league_id": "mfl-9000", "league_name": "Fictional Moonbeam League", "season": 2026,
         "platform": "mfl", "platform_league_id": "9000", "rounds": 18,
         "snake_order": snake, "trades": [{"pick": pick, "to": owner} for pick, owner in TRADED_PICKS.items()],
         "teams": [{"team_id": team, "name": f"Fictional Franchise {team}", "is_me": team == "04"} for team in snake],
