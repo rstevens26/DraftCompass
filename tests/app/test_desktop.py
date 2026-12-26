@@ -287,6 +287,27 @@ def choose_search(page, playwright, value):
     search.press('Enter')
 
 
+def check_export_league(path, config):
+    expected = ('mfl-9000', 'Fictional Moonbeam League')
+    assert (config['league_id'], config['league_name']) == expected
+    # Check the snapshot itself before copying anything to the upload folder.
+    with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
+        assert db.execute('SELECT league_id, name FROM league').fetchall() == [expected]
+        assert db.execute('SELECT league_id, league_name FROM league_config_version').fetchall() == [expected]
+
+
+def test_export_rejects_unexpected_league_name(full_draft, league_config):
+    path, _, _ = full_draft
+    check_export_league(path, league_config)
+    with pytest.raises(AssertionError):
+        check_export_league(path, dict(league_config, league_name='Unexpected League'))
+    with closing(sqlite3.connect(path)) as db:
+        db.execute("UPDATE league SET name = 'Unexpected League'")
+        db.commit()
+    with pytest.raises(AssertionError):
+        check_export_league(path, league_config)
+
+
 def test_full_traded_draft_keyboard_search_other_correction_undo_and_restart(assets, full_draft, league_config, tmp_path, request):
     playwright = pytest.importorskip('playwright.sync_api')
     from draftcompass.league.config import normalize_config
@@ -410,6 +431,16 @@ def test_full_traded_draft_keyboard_search_other_correction_undo_and_restart(ass
         with pytest.raises(InvalidRequest, match='displayed board'):
             desktop_history(db, full_draft[1], pack, [*samples[:-1], dict(samples[-1], display='wrong')])
     original = back_up(full_draft[0], {replay['pack_id']: full_draft[2]}, tmp_path)
+    # Only the isolated synthetic browser fixture can feed the Windows transfer.
+    if os.environ.get('DRAFTCOMPASS_EXPORT_FICTIONAL') == '1':
+        from pathlib import Path
+
+        check_export_league(original / 'workspace.sqlite', league_config)
+        assert all(team['name'].startswith('Fictional Franchise ') for team in league_config['teams'])
+        assert full_draft[0].parent == full_draft[2].parent == tmp_path
+        assert all(uid.startswith(('demo-', 'fixture-')) for uid in starting)
+        destination = Path(os.environ['RUNNER_TEMP']) / 'fictional-draft-96'
+        shutil.copytree(original, destination)
     moved = tmp_path / 'offline' / 'copy'
     shutil.copytree(original, moved)
     full_draft[0].unlink()
