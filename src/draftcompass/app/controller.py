@@ -12,9 +12,12 @@ from uuid import uuid4
 from draftcompass.advise import advise, canonical_json, record_display
 from draftcompass.advise.board import RANKED_LIMIT
 from draftcompass.advise.record import RejectedDisplay
-from draftcompass.data.inputs import DataError
+from draftcompass.app.timing import write_sample
+from draftcompass.data.inputs import DataError, MissingInput
 from draftcompass.data.registry import POSITIONS, TEAMS, normalized_name
-from draftcompass.draft.replay import RejectedPick, submit
+from draftcompass.data.pack import PackSnapshot
+from draftcompass.draft.replay import RejectedPick, draft_row, submit
+from draftcompass.league.workspace import workspace as open_workspace
 
 
 class InvalidRequest(DataError):
@@ -85,14 +88,27 @@ class DraftController:
     def __init__(self, workspace, draft_id, pack):
         self._workspace = Path(workspace).resolve()
         self._draft_id = string_argument(draft_id, 'draft ID')
-        self._pack = Path(pack).resolve()
+        self._owns_pack = not isinstance(pack, PackSnapshot)
+        if self._owns_pack and not Path(pack).is_file():
+            with open_workspace(self._workspace) as db:
+                pin = draft_row(db, self._draft_id)
+            raise MissingInput(f"Draft {draft_id} needs data pack {pin['pack_id']}. Restore it from backup or the raw cache")
+        self._pack = PackSnapshot(Path(pack)) if self._owns_pack else pack
         self.session_id = uuid4().hex
+        self._closed = False
         self._gate = RLock()
         self._display = None
         self._submissions = OrderedDict()
 
+    def close(self):
+        if self._owns_pack:
+            self._pack.close()
+        self._display = None
+        self._submissions.clear()
+        self._closed = True
+
     def _require_session(self, session_id):
-        if session_id != self.session_id:
+        if self._closed or session_id != self.session_id:
             raise InvalidRequest('This draft session is no longer active.')
 
     def board(self, session_id, filters, selected_uid=None, entry=None):
@@ -138,6 +154,14 @@ class DraftController:
             if self._display is None or self._display.payload != payload:
                 self._display = Display(uuid4().hex, payload, entry_pool)
             return {'display_id': self._display.token, 'board': result}
+
+    def timing(self, session_id, sample):
+        self._require_session(session_id)
+        if isinstance(sample, dict) and sample.get('stage') == 'ready':
+            display = self._current_display(sample.get('display'))
+            if not display.acknowledged or json.loads(display.payload)['after_seq'] != sample.get('seq'):
+                raise RejectedDisplay('stale')
+        write_sample(self._draft_id, session_id, sample)
 
     def _current_display(self, display_id):
         token = string_argument(display_id, 'display ID')
@@ -255,8 +279,13 @@ class DraftBridge:
     def __init__(self, controller):
         self._controller = controller
 
+    def close(self):
+        if self._controller is not None:
+            self._controller.close()
+            self._controller = None
+
     def methods(self):
-        return self.board, self.acknowledge, self.confirm, self.search, self.undo, self.correct
+        return self.board, self.acknowledge, self.confirm, self.search, self.undo, self.correct, self.timing
 
     def _run(self, action, *args):
         try:
@@ -274,6 +303,9 @@ class DraftBridge:
             return {'ok': False, 'code': 'invalid', 'message': str(error)}
         except (DataError, OSError, sqlite3.Error):
             return {'ok': False, 'code': 'draft_error', 'message': 'Draft data could not be loaded. Check the workspace and pinned pack.'}
+
+    def timing(self, session_id=None, sample=None):
+        return self._run(DraftController.timing, session_id, sample)
 
     def board(self, session_id=None, filters=None, selected_uid=None, entry=None):
         return self._run(DraftController.board, session_id, filters, selected_uid, entry)

@@ -41,9 +41,21 @@ def show_window(html, bridge=None, *, bind_picker=None):
         old_level = LOG.level
         LOG.setLevel(logging.INFO)
         root_log.addHandler(handler)
+        bootstrapping = callable(html)
         try:
-            _open_window(html, bridge, bind_picker)
+            # Explicit draft bootstrap, bridge calls and teardown must share SQLite's owner thread.
+            with ThreadPoolExecutor(max_workers=1) as worker:
+                try:
+                    if bootstrapping:
+                        html, bridge = worker.submit(html).result()
+                        bootstrapping = False
+                    _open_window(html, bridge, bind_picker, worker)
+                finally:
+                    if bridge:
+                        worker.submit(bridge.close).result()
         except Exception as exc:
+            if bootstrapping and isinstance(exc, DataError):
+                raise
             LOG.exception('DraftCompass window startup failed')
             raise DataError(f'DraftCompass could not open its Windows window. See the startup log at {log.name}.') from exc
         finally:
@@ -52,7 +64,7 @@ def show_window(html, bridge=None, *, bind_picker=None):
             handler.close()
 
 
-def _open_window(html, bridge, bind_picker):
+def _open_window(html, bridge, bind_picker, executor):
     LOG.info('Importing pywebview')
     import webview
     from webview.guilib import initialize
@@ -73,7 +85,6 @@ def _open_window(html, bridge, bind_picker):
     methods = {method.__name__: method for method in bridge.methods()} if bridge else {}
     allowed = {name: len(signature(method).parameters) for name, method in methods.items()}
     startup = {'ready': False, 'failure': None}
-    executor = ThreadPoolExecutor(max_workers=1) if methods else None
 
     def protect_window():
         # before_show runs synchronously on the UI thread, before WebView2 dispatches
@@ -186,11 +197,7 @@ def _open_window(html, bridge, bind_picker):
 
     window.events.before_show += protect_window
     LOG.info('Starting the Windows message loop')
-    try:
-        webview.start(gui='edgechromium', http_server=False)
-    finally:
-        if executor:
-            executor.shutdown(wait=True, cancel_futures=True)
+    webview.start(gui='edgechromium', http_server=False)
     if startup['failure']:
         raise DataError(startup['failure'])
     if not startup['ready']:

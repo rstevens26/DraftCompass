@@ -78,17 +78,15 @@ class SamplePractice:
             raise DataError('DraftCompass does not own this sample practice folder.')
         return metadata
 
-    def draft(self, metadata, requested=None):
+    def draft(self, metadata, pack, requested=None):
         version, digest = metadata['config'], metadata['pack_digest']
         with workspace(self.workspace_path) as conn:
             valid = load_config(conn, version)['league_id'] == SAMPLE_LEAGUE_ID
             rows = conn.execute('SELECT draft_id, version_id, pack_digest, kind FROM draft ORDER BY rowid DESC').fetchall()
         if not valid or not rows or any(tuple(row)[1:] != (version, digest, 'practice') for row in rows):
             raise DataError('The sample workspace contains an unexpected league or draft.')
-        with closing(open_pack(self.pack_path, digest)):
-            pass
         if requested is None:
             return rows[0]['draft_id']
         if not any(row['draft_id'] == requested for row in rows):
-            new_draft(self.workspace_path, version, self.pack_path, kind='practice', draft_id=requested)
+            new_draft(self.workspace_path, version, pack, kind='practice', draft_id=requested)
         return requested

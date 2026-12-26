@@ -1,11 +1,11 @@
 """Append draft events and reconstruct the effective board from a pinned workspace."""
 
 from collections import Counter
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from uuid import uuid4
 
 from draftcompass.data.inputs import DataError, MissingInput, data_directory, integer, json_line, required, sha256, utc_now
-from draftcompass.data.pack import open_pack
+from draftcompass.data.pack import PackSnapshot, open_pack
 from draftcompass.league.config import load_config, validate_pack_stats
 from draftcompass.league.workspace import workspace
 
@@ -106,6 +106,11 @@ def draft_row(conn, draft_id):
 
 @contextmanager
 def draft_pack(row, pack_path=None):
+    if isinstance(pack_path, PackSnapshot):
+        if (pack_path.pack_id, pack_path.digest) != (row["pack_id"], row["pack_digest"]):
+            raise DataError("Session pack does not match the draft pin")
+        yield pack_path.db
+        return
     path = pack_path if pack_path is not None else data_directory() / "packs" / f"datapack-{row['pack_id']}.sqlite"
     if not path.is_file():
         raise MissingInput(f"Draft {row['draft_id']} needs data pack {row['pack_id']}. Restore it from backup or the raw cache")
@@ -156,7 +161,8 @@ def new_draft(path, version_id, pack_path, kind="live", draft_id=None):
     if kind not in ("live", "practice", "historical"):
         raise DataError(f"Unknown draft kind: {kind}")
     draft_id = required(draft_id, "draft ID") if draft_id is not None else f"draft-{uuid4().hex}"
-    with workspace(path, writable=True) as conn, closing(open_pack(pack_path)) as pack_db:
+    pack = nullcontext(pack_path.db) if isinstance(pack_path, PackSnapshot) else closing(open_pack(pack_path))
+    with pack as pack_db, workspace(path, writable=True) as conn:
         conn.execute("BEGIN IMMEDIATE")
         config = load_config(conn, version_id)
         validate_pack_stats(config, pack_db)

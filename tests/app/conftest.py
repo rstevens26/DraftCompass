@@ -11,3 +11,8 @@ def assets(tmp_path_factory):
     path = tmp_path_factory.mktemp('spike') / 'assets'
     subprocess.run([sys.executable, str(root / 'tools/build_spike_assets.py'), str(path)], check=True)
     return path
+
+
+@pytest.fixture(autouse=True)
+def isolated_app_data(tmp_path, monkeypatch):
+    monkeypatch.setenv('DRAFTCOMPASS_DATA_DIR', str(tmp_path / 'app-data'))

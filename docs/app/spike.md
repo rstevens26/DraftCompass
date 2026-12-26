@@ -97,3 +97,27 @@ Record the installed application's results in Issue #48. The installer's CI evid
 | Tab order is sensible and focus is visible. | Pending Windows desktop check |
 | Narrator announces both filter names and a player row. | Pending Windows desktop check |
 | Rob's layout approval. | Pending Windows desktop check |
+
+## Phase G desktop timing
+
+A desktop draft owns a verified, query-only memory copy of its pack until you go
+back to Drafts or quit. Restore a missing pack before resuming. CLI calls still
+open and verify the on-disk file each time.
+
+Local timing evidence lives under the DraftCompass data directory in
+`timing/<SHA-256 of draft ID>.jsonl`. Use a new practice draft for each mock.
+Keep the log on this PC. It contains opaque session, display and sample IDs,
+event numbers and timing fields, without names or paths. Each open or resume
+has an open sample even when no new pick is entered.
+
+Match each click to its terminal row by session and ID. Start is Unix time
+in milliseconds. Paint and ready are elapsed milliseconds to the matching
+board's second animation frame and to input readiness after acknowledgment.
+The click row identifies the prior display and expected next sequence. The
+ready row identifies the new display at that sequence. Retries stay within
+the original sample. Count timeouts, failures and missing completions as over
+the limit. Check the first 24 practice clicks for early warnings. For mock 1
+sort the first 100 click results by paint latency and require the 95th to be
+under 1000 ms. Inspect readiness delays separately. Incomplete evidence cannot
+certify the mock. The synthetic browser regression reports timing on CI only
+as a comparison, never as a substitute for the installed Windows test.

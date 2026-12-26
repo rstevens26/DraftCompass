@@ -83,7 +83,7 @@ async function openBoard(result) {
   startPage.hidden = true;
   desktopMain.hidden = false;
   initializeBoard();
-  await update(acknowledgeCurrent);
+  await initialBoard();
   homeButton.hidden = false;
   query.focus();
 }

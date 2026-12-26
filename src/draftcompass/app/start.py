@@ -9,7 +9,7 @@ from uuid import uuid4
 from draftcompass.app.controller import DraftBridge, DraftController, InvalidRequest, string_argument
 from draftcompass.app.instance import workspace_instance
 from draftcompass.data.inputs import DataError, data_directory
-from draftcompass.data.pack import open_pack
+from draftcompass.data.pack import PackSnapshot, open_pack
 from draftcompass.draft.replay import new_draft
 from draftcompass.league.workspace import default_workspace, workspace
 
@@ -52,7 +52,7 @@ class StartBridge(DraftBridge):
         self._pick_file = pick_file
 
     def close(self):
-        self._controller = None
+        self._controller = None  # The session ExitStack owns both the controller and the lock.
         self._opened = None
         self._lock.close()
 
@@ -130,6 +130,7 @@ class StartBridge(DraftBridge):
 
     def _activate(self, hold, path, draft_id, pack, request):
         controller = DraftController(path, draft_id, pack)
+        hold.callback(controller.close)
         result = {'session': controller.session_id, 'view': controller.board(controller.session_id, FILTERS)}
         self._lock = hold.pop_all()
         self._controller = controller
@@ -156,6 +157,9 @@ class StartBridge(DraftBridge):
             raise InvalidRequest('Choose whether to resume or start a draft.')
         with ExitStack() as hold:
             path = hold.enter_context(workspace_instance(self._path))
+            pack = hold.enter_context(closing(PackSnapshot(pack)))
+            if pack.pack_id != pack_id:
+                raise InvalidRequest('The selected pack changed. Refresh the draft list.')
             draft_id = identifier
             if mode == 'new':
                 draft_id = f'draft-{catalog_id}'
@@ -185,8 +189,9 @@ class StartBridge(DraftBridge):
             metadata = self._sample.owned_metadata()
             with ExitStack() as hold:
                 path = hold.enter_context(workspace_instance(self._sample.workspace_path))
-                draft_id = self._sample.draft(metadata, sample_id if mode == 'new' else None)
-                return self._activate(hold, path, draft_id, self._sample.pack_path, request)
+                pack = hold.enter_context(closing(PackSnapshot(self._sample.pack_path, metadata['pack_digest'])))
+                draft_id = self._sample.draft(metadata, pack, sample_id if mode == 'new' else None)
+                return self._activate(hold, path, draft_id, pack, request)
         except (DataError, OSError, sqlite3.Error) as error:
             raise InvalidRequest('Sample practice could not be opened. Close any other sample window and check the sample files.') from error
 

@@ -178,7 +178,7 @@ def full_draft(assets, tmp_path, league_config):
     pack = tmp_path / 'full-pack.sqlite'
     shutil.copyfile(assets / 'demo-pack.sqlite', pack)
     with closing(sqlite3.connect(pack)) as conn:
-        for rank in range(9, 222):
+        for rank in range(9, 301):
             uid = f'fixture-{rank:03}'
             name = f'Fixture Player {rank:03}' if rank != 221 else 'Unranked Fixture Prospect'
             conn.execute("INSERT INTO player VALUES (?, 'player', ?, 'RB', NULL, NULL, NULL)", (uid, name))
@@ -209,7 +209,13 @@ def launch_board(browser, template, saved, messages, *, width=960, height=700, s
     page.expose_function('dispatchLocal', dispatch)
     page.evaluate('''() => {
         const transport = new EventTarget();
-        transport.postMessage = async (packet) => transport.dispatchEvent(new MessageEvent('message', {data: await dispatchLocal(packet)}));
+        transport.postMessage = async (packet) => {
+          const data = await dispatchLocal(packet);
+          if (packet[0] === "timing" && packet[1][1].stage === "ready" && data.response.ok) {
+            document.body.dataset.readySeq = packet[1][1].seq;
+          }
+          transport.dispatchEvent(new MessageEvent("message", {data}));
+        };
         window.chrome ??= {};
         window.chrome.webview = transport;
     }''')
@@ -306,7 +312,7 @@ def choose_search(page, playwright, value):
     search.press('Enter')
 
 
-def test_full_traded_draft_keyboard_search_other_correction_undo_and_restart(assets, full_draft, league_config):
+def test_full_traded_draft_keyboard_search_other_correction_undo_and_restart(assets, full_draft, league_config, tmp_path, request):
     playwright = pytest.importorskip('playwright.sync_api')
     from draftcompass.league.config import normalize_config
 
@@ -376,6 +382,7 @@ def test_full_traded_draft_keyboard_search_other_correction_undo_and_restart(ass
                 playoff = page.locator('#pick-history summary')
                 playoff.press('Enter')
             if pick == 108:
+                playwright.expect(page.locator('body')).to_have_attribute('data-ready-seq', '111')
                 frame = canonical_json(messages[-1])
                 page.close()
                 page = launch_board(browser, template, full_draft, messages)
@@ -393,6 +400,24 @@ def test_full_traded_draft_keyboard_search_other_correction_undo_and_restart(ass
         playwright.expect(page.locator('.lookahead')).to_be_hidden()
         assert messages[-1]['watchlist'] == []
         assert len(expected) == 216 and events(full_draft[0]) == 219 and not errors
+        expect_ready = page.locator('#player-rows')
+        playwright.expect(expect_ready).to_have_attribute('aria-busy', 'false')
+        playwright.expect(page.locator('body')).to_have_attribute('data-ready-seq', '219')
+        log, = (tmp_path / 'app-data' / 'timing').glob('*.jsonl')
+        samples = [json.loads(line) for line in log.read_text().splitlines()]
+        opens = [r for r in samples if r['kind'] == 'open']
+        assert [r['seq'] for r in opens] == [0, 111]
+        clicks = [r for r in samples if r['stage'] == 'click']
+        finished = [r for r in samples if r['stage'] == 'ready' and r['kind'] != 'open']
+        assert [r['seq'] for r in finished] == list(range(1, 220))
+        assert [r['id'] for r in clicks] == [r['id'] for r in finished]
+        assert all(r['ready'] >= r['paint'] >= 0 for r in opens + finished)
+        assert {r['kind'] for r in clicks} == {'confirm', 'undo', 'correct'}
+        assert 'Fixture Player' not in log.read_text() and 'Franchise' not in log.read_text()
+        p95 = sorted(r['paint'] for r in finished[:100])[94]
+        reporter = request.config.pluginmanager.get_plugin('terminalreporter')
+        if reporter:
+            reporter.write_line(f'300 synthetic players, first 100 Record clicks, p95 {p95} ms (regression only)')
         browser.close()
 
 
@@ -493,3 +518,140 @@ def test_confirm_refresh_does_not_steal_focus_from_history(assets, saved):
         playwright.expect(page.get_by_role('button', name='Correct pick 1')).to_be_enabled()
         assert events(saved[0]) == 1
         browser.close()
+
+
+@pytest.mark.parametrize('change', ['replace', 'edit', 'remove'])
+def test_private_copy_and_resume_checks(saved, tmp_path, change, assets, monkeypatch):
+    from draftcompass.data import pack
+    path = tmp_path / 'active.sqlite'
+    shutil.copyfile(saved[2], path)
+    calls = []
+    original_digest = pack.canonical_digest
+
+    def counted(conn):
+        calls.append(conn.execute('PRAGMA database_list').fetchone()[2])
+        return original_digest(conn)
+
+    monkeypatch.setattr(pack, 'canonical_digest', counted)
+    with closing(DraftController(*saved[:2], path)) as controller:
+        with pytest.raises(sqlite3.OperationalError):
+            controller._pack.db.execute('DELETE FROM player')
+        if change == 'replace':
+            alternate = tmp_path / 'replacement.sqlite'
+            shutil.copyfile(assets / 'sample-practice-pack.sqlite', alternate)
+            alternate.replace(path)
+        elif change == 'edit':
+            with closing(sqlite3.connect(path)) as db:
+                db.execute('DELETE FROM snapshot_availability')
+                db.commit()
+        else:
+            path.unlink()
+        view = selected(controller)
+        controller.acknowledge(controller.session_id, view['display_id'])
+        assert confirm(controller, view)['seq'] == 1
+        assert selected(controller)['board']['after_seq'] == 1
+        assert calls == ['']
+    with pytest.raises(InvalidRequest):
+        selected(controller)
+    with pytest.raises((DataError, sqlite3.Error)):
+        with closing(DraftController(*saved[:2], path)) as resumed:
+            selected(resumed)
+    with pytest.raises(DataError):
+        show_draft(*saved[:2], path)
+    assert events(saved[0]) == 1
+
+
+def test_replacement_at_snapshot_boundary_and_corrupt_copy(saved, assets, tmp_path, monkeypatch):
+    from draftcompass.data import pack
+    source = tmp_path / 'source.sqlite'
+    shutil.copyfile(saved[2], source)
+    verify = pack.verify_pack
+
+    def replace_at_verification(db, path, expected):
+        # The source handle is closed, but the copied bytes have not yet been verified.
+        shutil.copyfile(assets / 'sample-practice-pack.sqlite', path)
+        return verify(db, path, expected)
+
+    monkeypatch.setattr(pack, 'verify_pack', replace_at_verification)
+    with closing(DraftController(*saved[:2], source)) as controller:
+        assert selected(controller)['board']['player_matches'] == 8
+    with pytest.raises(DataError, match='pin'):
+        with closing(DraftController(*saved[:2], source)) as controller:
+            selected(controller)
+    shutil.copyfile(saved[2], source)
+    with closing(sqlite3.connect(source)) as db:
+        db.execute('DELETE FROM player')
+        db.commit()
+    with pytest.raises(DataError, match='digest'):
+        DraftController(*saved[:2], source)
+
+
+def test_killed_after_commit_before_bridge_reply(saved):
+    script = """
+from pathlib import Path
+from draftcompass.app.controller import DraftController
+from draftcompass.app.instance import workspace_instance
+import sys
+with workspace_instance(Path(sys.argv[1])) as path:
+    c = DraftController(path, 'demo', Path(sys.argv[2]))
+    view = c.board(c.session_id, {'team': None, 'position': None}, 'demo-2')
+    c.acknowledge(c.session_id, view['display_id'])
+    c.confirm(c.session_id, view['display_id'], 'lost', 0, 1, '01', 'demo-2')
+    print('committed', flush=True)
+    sys.stdin.readline()
+"""
+    proc = subprocess.Popen([sys.executable, '-c', script, saved[0], saved[2]],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    try:
+        assert proc.stdout.readline() == 'committed\n'
+    finally:
+        proc.kill()
+        proc.communicate(timeout=10)
+    with workspace_instance(saved[0]), closing(DraftController(*saved)) as resumed:
+        view = resumed.board(resumed.session_id, ALL)
+        assert view['board']['after_seq'] == 1
+        assert submit(saved[0], saved[1], resumed._pack, 'pick_confirmed', 'lost',
+                      0, 1, '01', 'demo-2')['retried']
+        assert events(saved[0]) == 1
+
+
+def test_pack_changed_during_copy_reads_only_original_transaction(saved, tmp_path, monkeypatch):
+    from draftcompass.data.pack import PackSnapshot
+    path = tmp_path / 'wal.sqlite'
+    shutil.copyfile(saved[2], path)
+    connect = sqlite3.connect
+    with closing(connect(path)) as writer:
+        assert writer.execute('PRAGMA journal_mode=WAL').fetchone()[0] == 'wal'
+        changed = []
+
+        class InterleavedReader(sqlite3.Connection):
+            def backup(self, target):
+                def replace_contents(status, remaining, total):
+                    if remaining and not changed:
+                        writer.execute('DELETE FROM player')
+                        writer.commit()
+                        changed.append(True)
+                super().backup(target, pages=1, progress=replace_contents)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(sqlite3, 'connect', lambda *a, **k: connect(*a, **k, factory=InterleavedReader))
+            with closing(PackSnapshot(path)) as snapshot:
+                assert changed and snapshot.db.execute('SELECT count(*) FROM player').fetchone()[0] == 8
+        with pytest.raises(DataError, match='digest'):
+            PackSnapshot(path)
+
+
+def test_timing_rejects_unrelated_display_and_private_fields(saved, tmp_path):
+    with closing(DraftController(*saved)) as controller:
+        view = selected(controller)
+        sid = controller.session_id
+        bridge = DraftBridge(controller)
+        sample = dict(id=sid, stage='ready', kind='open', seq=0, display=view['display_id'],
+                      start=1000, paint=22, ready=31, retries=0)
+        assert not bridge.timing(sid, sample)['ok']
+        controller.acknowledge(sid, view['display_id'])
+        for change in [dict(seq=1), dict(display='a' * 32), dict(player='Sample Runner A'),
+                       dict(ready=5), dict(id='private')]:
+            assert not bridge.timing(sid, {**sample, **change})['ok']
+        assert not (tmp_path / 'app-data' / 'timing').exists()
+        assert bridge.timing(sid, sample)['ok']
