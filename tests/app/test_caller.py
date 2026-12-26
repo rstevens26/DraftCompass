@@ -214,8 +214,13 @@ def test_recovery_stops_at_first_matching_board(inputs):
     ready = [(at, state, i == 1 or i == 0, i) for i, (at, state, _, _) in enumerate(ready)]
     for i in range(1, 7):
         ready[i] = (121494+i, *ready[i][1:])
-    assert 'catch-up 120000 ms' in measure(inputs, log, ready, times, elapsed)
-    ready[6] = (121501, *ready[6][1:])
+    # A saved pick can lose its ready receipt when the desktop is killed.
+    elapsed[1] = float('inf')
+    del ready[2]
+    result = measure(inputs, log, ready, times, elapsed)
+    assert 'checks passed' in result and 'catch-up 120000 ms' in result
+    assert 'missing ready sequences [2]' in result
+    ready[5] = (121501, *ready[5][1:])
     assert 'checks failed' in measure(inputs, log, ready, times, elapsed)
 
 
@@ -227,6 +232,7 @@ def test_partial_timing_and_real_pace_do_not_hide_the_other_measures(inputs):
     turn = inputs['order'].index(inputs['mine']) + 1
     times[turn] = turn*20000+1500
     result = measure(inputs, log, ready, times, elapsed)
+    assert 'checks passed' in result and 'warnings' in result
     assert 'failed clicks [3]' in result and 'missing ready sequences [3]' in result
     assert f'{turn} (told caller before Record)' in result
     assert 'p95 100 ms' in result and 'max lag' in result and 'catch-up' in result
@@ -235,6 +241,39 @@ def test_partial_timing_and_real_pace_do_not_hide_the_other_measures(inputs):
     log['events'].insert(2, dict(kind='hidden', at=21000))
     result = measure(inputs, log, ready, times, elapsed)
     assert 'checks failed' in result and 'pick 2 (60s)' in result and 'hidden 1 times' in result
+    assert '10 gaps ending at pick 11 averaged 24s' in result
+
+
+def test_missing_ready_board_before_own_turn_still_fails(inputs):
+    log = timed_calls(inputs)
+    ready, times, elapsed = matching_evidence(inputs, log)
+    turn = inputs['order'].index(inputs['mine']) + 1
+    states = [row[1] for row in ready]
+    del ready[turn-1]
+    elapsed[turn-2] = float('inf')
+    result = measure(inputs, log, ready, times, elapsed, states)
+    assert 'checks failed' in result and f'{turn} (missing ready board)' in result
+    assert 'p95 100 ms' in result and 'max lag 1' in result
+
+
+@pytest.mark.parametrize('gap,count,passes', [
+    (22100, 1, True), (22100, 9, True), (22000, 10, True),
+    (22100, 10, False), (17900, 10, True),
+])
+def test_rolling_pace_requires_ten_gaps_averaging_over_limit(inputs, gap, count, passes):
+    log = timed_calls(inputs)
+    # Begin at pick 3 so the first ten-gap window passes even in the failing case.
+    offset = 0
+    for event in log['events']:
+        if event['kind'] == 'pick' and 3 <= event['n'] < 3 + count:
+            offset += gap - 20000
+        event['at'] += offset
+    result = measure(inputs, log, *matching_evidence(inputs, log))
+    assert ('checks passed' if passes else 'checks failed') in result
+    if gap == 22100:
+        assert 'warnings' in result and 'pick 3 (22.1s)' in result
+    if not passes:
+        assert '10 gaps ending at pick 12 averaged 22.1s' in result
 
 
 def test_caller_keeps_previous_log_on_reload(full_draft, assets, tmp_path):

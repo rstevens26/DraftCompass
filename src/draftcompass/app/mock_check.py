@@ -128,7 +128,8 @@ def pace_report(events):
     # speech duration, the planned break or time spent waiting for Rob.
     target = events[0]['pace']
     previous = None
-    irregular = []
+    irregular, gaps = [], []
+    slow_window = None
     for e in events:
         if e['kind'] in ('mine', 'resume'):
             previous = e['at']
@@ -137,8 +138,13 @@ def pace_report(events):
                 gap = e.get('calledAt', e['at']) - previous
                 if abs(gap-target) > 2000:
                     irregular.append(f"pick {e['n']} ({gap/1000:g}s)")
+                gaps.append(gap)
+                if len(gaps) >= 10 and slow_window is None:
+                    total = sum(gaps[-10:])
+                    if total > 10 * (target + 2000):
+                        slow_window = f"10 gaps ending at pick {e['n']} averaged {total/10000:g}s"
             previous = e['at']
-    return irregular
+    return irregular, slow_window
 
 
 def measure(cfg, log, ready, times, elapsed, states=None):
@@ -150,11 +156,20 @@ def measure(cfg, log, ready, times, elapsed, states=None):
                           min(len(final), len(committed))+1)
         raise InvalidRequest(f'First different team or player at pick {difference}.')
     problems = conditions(log)
-    irregular = pace_report(log['events'])
+    irregular, slow_window = pace_report(log['events'])
+    if slow_window:
+        problems.append(slow_window)
     hidden = sum(e['kind'] == 'hidden' for e in log['events'])
     seen = {seq for _, _, _, seq in ready}
     missing = sorted(({0} | set(times)) - seen)
     failed = [i for i, ms in enumerate(elapsed, 1) if ms == float('inf')]
+    warnings = []
+    if failed:
+        warnings.append(f'failed clicks {failed}')
+    if missing:
+        warnings.append(f'missing ready sequences {missing}')
+    if irregular:
+        warnings.append(f'pace deviations {irregular}')
     timeline = [(at, 1, picks, False) for at, picks in room]
     timeline.extend((at, 0, picks, opened) for at, picks, opened, _ in ready)
     called = shown = ()
@@ -192,11 +207,14 @@ def measure(cfg, log, ready, times, elapsed, states=None):
             continue
         exempt = close is not None and close <= start < min(caught or close+120000, close+120000)
         if click > end:
-            failed_turns.append(f'{n} (told caller before Record)')
+            warnings.append(f'turn {n} (told caller before Record)')
         candidates = [at for at, state, _, i in ready if state == before and i < seq and at <= click
                       and (not exempt or at >= close)]
         if not candidates:
-            failed_turns.append(f'{n} (missing ready board)')
+            if exempt:
+                warnings.append(f'exempt turn {n} (missing ready board)')
+            else:
+                failed_turns.append(f'{n} (missing ready board)')
             continue
         delays.append((n, max(0, min(candidates)-start), exempt))
     p95 = sorted(elapsed[:100])[94] if len(elapsed) >= 100 else float('inf')
@@ -212,13 +230,13 @@ def measure(cfg, log, ready, times, elapsed, states=None):
         if caught-close > 120000:
             problems.append('recovery exceeded two minutes')
     speed = 'over limit' if p95 == float('inf') else f'{p95} ms'
-    passed = (not (late or failed_turns or missing or irregular or problems) and lag <= 2
+    passed = (not (late or failed_turns or problems) and lag <= 2
               and (log['mock'] != 1 or p95 < 1000))
     return (f'Automatic checks {"passed" if passed else "failed"} · {len(final)} picks match · '
-            f'p95 {speed} · failed clicks {failed or "none"} · missing ready sequences {missing or "none"} · '
+            f'p95 {speed} · '
             f'max lag {lag} · late turns {late or "none"} · exempt turns {excluded or "none"} · '
             f'failed turns {failed_turns or "none"} · catch-up {recovery} · '
-            f'pace deviations {irregular or "none"} · hidden {hidden} times · conditions {problems or "met"}. '
+            f'hidden {hidden} times · conditions {problems or "met"} · warnings {" · ".join(warnings) or "none"}. '
             'Confirm physical conditions, no blocking issues and draft-day confidence separately.')
 
 
