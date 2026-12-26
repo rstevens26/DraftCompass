@@ -32,6 +32,8 @@ def self_test(assets, template):
     with closing(DraftController(workspace, 'demo', pack)) as controller:
         view = controller.board(controller.session_id, {'team': None, 'position': None})
     desktop_template = (assets / 'desktop.html').read_text(encoding='utf-8')
+    if (assets / 'caller.html').read_text(encoding='utf-8').count('CALLER_DATA') != 1:
+        raise DataError('Invalid practice caller template.')
     desktop = render_desktop(desktop_template, controller.session_id, view)
     start_page = render_start_page(desktop_template, 'headless')
     if (len(view['board']['display_slots']) != 8 or DISABLED_CONFIRM not in desktop or
@@ -122,7 +124,8 @@ def main(argv=None):
             from draftcompass.app.start import StartBridge
 
             desktop_template = (assets / 'desktop.html').read_text(encoding='utf-8')
-            with closing(StartBridge(sample=SamplePractice(data_directory(), assets))) as bridge:
+            with closing(StartBridge(sample=SamplePractice(data_directory(), assets),
+                                     caller_template=assets / 'caller.html')) as bridge:
                 show_window(render_start_page(desktop_template, bridge.startup_id), bridge, bind_picker=bridge.bind_picker)
     except (DataError, OSError, sqlite3.Error, UnicodeError) as exc:
         report_error(exc, visible=not args.self_test)

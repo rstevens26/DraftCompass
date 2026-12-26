@@ -6,6 +6,8 @@ import sqlite3
 from uuid import uuid4
 
 from draftcompass.app.backup import MANIFEST, PACK_FILE, WORKSPACE, back_up, check_location, restore
+from draftcompass.app.caller import create_page
+from draftcompass.app.mock_check import check_log
 from draftcompass.app.controller import DraftBridge, DraftController, InvalidRequest, string_argument
 from draftcompass.app.instance import workspace_instance
 from draftcompass.data.inputs import DataError, data_directory
@@ -31,7 +33,8 @@ def workspace_choices(path):
 
 
 class StartBridge(DraftBridge):
-    def __init__(self, workspace_path=None, packs_directory=None, *, sample=None):
+    def __init__(self, workspace_path=None, packs_directory=None, *, sample=None, caller_template=None):
+        self._caller_template = caller_template
         super().__init__(None)
         self.startup_id = uuid4().hex
         self._path = Path(workspace_path or default_workspace()).resolve()
@@ -59,7 +62,7 @@ class StartBridge(DraftBridge):
 
     def methods(self):
         return (*super().methods(), self.drafts, self.choose_workspace, self.choose_pack, self.start, self.start_sample,
-                self.home, self.backup, self.restore)
+                self.home, self.backup, self.restore, self.caller, self.check_mock)
 
     def _start_action(self, action, *args):
         try:
@@ -175,6 +178,33 @@ class StartBridge(DraftBridge):
 
     def restore(self, startup=None, catalog=None):
         return self._start_action(self._transfer, startup, catalog, True)
+
+    def _practice(self, startup, catalog, draft, checking, mock=None, seed=None):
+        self._require_catalog(startup, catalog)
+        pin = self._drafts.get(string_argument(draft, 'practice draft'))
+        if pin not in self._packs:
+            raise InvalidRequest('Choose the pack pinned to the practice draft.')
+        if checking:
+            choice = self._pick_file(log=True) if self._pick_file else None
+        else:
+            if not self._caller_template:
+                raise InvalidRequest('Reinstall the app to create a practice caller.')
+            choice = self._folder()
+        if not choice:
+            return 'Canceled.'
+        with closing(PackSnapshot(self._packs[pin])) as pack:
+            if checking:
+                return check_log(self._path, draft, pack, Path(choice))
+            if any((p / MANIFEST).exists() for p in (choice, *choice.parents)):
+                raise InvalidRequest('Keep the caller outside backup folders.')
+            name = create_page(self._caller_template, self._path, draft, pack, choice, mock, seed)
+            return f'Open {name} in your browser, then resume the practice draft here.'
+
+    def caller(self, startup=None, catalog=None, draft=None, mock=None, seed=None):
+        return self._start_action(self._practice, startup, catalog, draft, False, mock, seed)
+
+    def check_mock(self, startup=None, catalog=None, draft=None):
+        return self._start_action(self._practice, startup, catalog, draft, True)
 
     def _activate(self, hold, path, draft_id, pack, request):
         controller = DraftController(path, draft_id, pack)

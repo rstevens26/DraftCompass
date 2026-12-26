@@ -100,6 +100,12 @@ def build_desktop_shell(pilot):
   <p id="start-status" role="status"></p>
   <section aria-labelledby="resume-title">
     <h2 id="resume-title">Resume a draft</h2>
+    <details id="practice-settings">
+      <summary>Practice caller settings</summary>
+      <p>Start a practice draft and return here before recording picks. Save its caller in a private local folder. After practice, check the log saved by your browser.</p>
+      <label>Mock <select class="control" id="caller-mock"><option value="1">1 · Normal</option><option value="2">2 · With trouble</option></select></label>
+      <label>Seed <input class="control" id="caller-seed" type="number" min="1" max="4294967295" value="42"></label>
+    </details>
     <ul id="start-drafts"></ul>
   </section>
   <form id="new-draft" aria-labelledby="new-draft-title">
@@ -342,6 +348,7 @@ def build_assets(output):
     if shell.count(PAYLOAD) != 1 or '<a ' in shell or 'recordedRank' in shell or 'Phins Up' in shell:
         raise ValueError('The mockup changed. Recheck the packaged shell before shipping it.')
     (output / 'board.html').write_text(shell, encoding='utf-8')
+    (output / 'caller.html').write_bytes(Path(__file__).with_name('caller.html').read_bytes())
     (output / 'desktop.html').write_text(build_desktop_shell(shell), encoding='utf-8')
     pack, workspace = output / 'demo-pack.sqlite', output / 'demo-workspace.sqlite'
     synthetic_pack(pack)

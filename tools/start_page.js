@@ -43,6 +43,25 @@ function renderStartChoices(result) {
     button.addEventListener("click", () => openDraft("resume", draft.draft_id, draft.pack_id, null));
     const missing = result.packs.includes(draft.pack_id) ? "" : ` · Choose pinned pack ${draft.pack_id}`;
     item.append(`${draft.league_name} · ${draft.season} · ${draft.kind}${missing}`, button);
+    if (draft.kind === "practice") {
+      for (const method of ["caller", "check_mock"]) {
+        const actionButton = document.createElement("button");
+        actionButton.className = "control";
+        actionButton.type = "button";
+        actionButton.dataset.pack = draft.pack_id;
+        actionButton.textContent = method === "caller" ? "Create caller…" : "Check log…";
+        actionButton.addEventListener("click", event => {
+          if (!event.isTrusted) return;
+          const settings = method === "caller" ?
+            [Number(element("#caller-mock").value), element("#caller-seed").valueAsNumber] : [];
+          runStartAction(async () => {
+            text("#start-status", await startAction(method, bootstrap.startup, catalog.catalog_id,
+              draft.draft_id, ...settings));
+          });
+        });
+        item.append(actionButton);
+      }
+    }
     return item;
   }));
   const guidance = !result.workspace_ready ? "Open a workspace created by a league import." :
@@ -130,6 +149,9 @@ if (bootstrap.startup) {
       });
     });
   }
+  element("#caller-mock").addEventListener("change", event => {
+    element("#caller-seed").value = event.target.value === "1" ? "42" : "73";
+  });
   element("#start-refresh").addEventListener("click", showDraftStart);
   element("#new-draft").addEventListener("submit", (event) => {
     event.preventDefault();
